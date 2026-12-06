@@ -24,6 +24,8 @@ if(BUILD_APP)
     test_settings_activation.cpp
     test_wallpaper.cpp
     test_portal_folder_chooser.cpp
+    test_profile_model.cpp
+    ../apps/settings/src/ProfileModel.cpp
     ../apps/settings/src/PortalFolderChooser.cpp
     ../apps/settings/src/WallpaperController.cpp
     ../apps/settings/src/WallpaperModel.cpp

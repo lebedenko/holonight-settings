@@ -61,6 +61,14 @@ display preferences, credentials and location values are preserved when switchin
 providers. OpenWeatherMap shows its API key field; automatic location shows the
 IP geolocation credentials.
 
+## Profile
+
+Open **Profile** to change your display name or avatar. Save each field
+independently. Clearing the display name restores username display where
+applications use it as a fallback. The avatar picker accepts local PNG and
+JPEG files. The username is read-only, and the page is available when
+AccountsService can load your account.
+
 ## Trash retention
 
 The **Trash** page controls automatic deletion, which starts disabled. Choose

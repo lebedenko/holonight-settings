@@ -25,6 +25,14 @@ HnApplicationWindow {
     onVisibilityChanged: bluetoothController.setActive(root.visible && root.visibility !== Window.Minimized && currentPage === "bluetooth")
     onClosing: bluetoothController.setActive(false)
 
+    ProfileModel {
+        id: profile
+        onChanged: {
+            if (!profile.available && root.currentPage === "profile")
+                root.currentPage = "appearance";
+        }
+    }
+
     visible: true
     minimumWidth: 1244
     minimumHeight: 480
@@ -71,6 +79,7 @@ HnApplicationWindow {
 
                     objectName: "settingsNavPanel"
                     anchors.fill: parent
+                    profileAvailable: profile.available
                     currentPage: root.currentPage
                     onPageRequested: (key) => {
                         if (key === root.currentPage)
@@ -102,6 +111,7 @@ HnApplicationWindow {
                     appearanceAdapter: root.appearanceAdapter
                     bluetoothController: root.bluetoothController
                     audioController: root.audioController
+                    profileModel: profile
                     currentPage: root.currentPage
                     currentPageTitle: navPanel.currentPageTitle
                 }

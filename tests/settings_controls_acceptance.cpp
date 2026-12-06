@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJSValue>
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -202,6 +203,12 @@ void verify(QQuickWindow* window) {
   require(QTest::qWaitForWindowExposed(window), "Settings window was not exposed");
   const bool holonight = qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE") != QStringLiteral("Fusion");
   const QString style = holonight ? QStringLiteral("/Holonight/") : QStringLiteral("/QtQuick/Controls/Fusion/");
+  const auto pages = named(window, "settingsNavPanel")->property("pages").value<QJSValue>().toVariant().toList();
+  require(!pages.isEmpty(), "Settings navigation is missing");
+  for (const auto& entry : pages) {
+    require(entry.toMap().value(QStringLiteral("key")).toString() != QStringLiteral("profile"),
+            "Profile navigation must be hidden without AccountsService");
+  }
   auto* stack = named(window, "settingsContentStack");
   auto* appearance = objectProperty(window, "appearanceModel");
   auto* shell = objectProperty(window, "shellModel");

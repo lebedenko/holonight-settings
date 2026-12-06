@@ -17,6 +17,7 @@ Item {
     required property AudioController audioController
     required property string currentPage
     required property string currentPageTitle
+    property ProfileModel profileModel
     property WallpaperController wallpaperController: null
     property bool ready: false
     property string displayedPage: ""
@@ -40,6 +41,8 @@ Item {
             return Qt.resolvedUrl("BluetoothPage.qml");
         case "audio":
             return Qt.resolvedUrl("AudioPage.qml");
+        case "profile":
+            return Qt.resolvedUrl("ProfilePage.qml");
         case "trash":
             return Qt.resolvedUrl("TrashPage.qml");
         default:
@@ -48,7 +51,7 @@ Item {
     }
 
     function pageIndex(pageKey) {
-        const pageKeys = ["appearance", "bar", "sidebar", "launcher", "weather", "notifications", "calendar", "bluetooth", "audio", "workspaces", "keybindings", "integrations", "trash", "advanced", "about"];
+        const pageKeys = ["appearance", "bar", "sidebar", "launcher", "weather", "notifications", "calendar", "bluetooth", "audio", "workspaces", "keybindings", "integrations", "trash", "advanced", "about", "profile"];
         return pageKeys.indexOf(pageKey);
     }
 
@@ -68,6 +71,9 @@ Item {
             properties.adapter = root.appearanceAdapter;
         } else if (pageKey === "audio")
             properties.audioController = root.audioController;
+
+        if (pageKey === "profile")
+            properties.profileModel = root.profileModel;
 
         if (pageKey === "trash")
             properties.editModel = root.saveCoordinator.trash;

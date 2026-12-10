@@ -10,6 +10,7 @@
 #include <QImage>
 #include <QMetaEnum>
 #include <QProcess>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -105,8 +106,32 @@ int main(int argc, char** argv) {
       wallpaper->close();
       require(settings->isVisible(), "Closing picker closed Settings");
       require(!controller->canApply(), "Closing picker kept unapplied changes");
-      activate("wallpaper");
-      require(wallpaper->isVisible(), "Picker did not reopen");
+      auto* thumbnail = settings->findChild<QQuickItem*>(QStringLiteral("wallpaperThumbnail"));
+      require(thumbnail && thumbnail->isVisible(), "Missing wallpaper thumbnail");
+      const auto center = thumbnail->mapToScene(thumbnail->boundingRect().center()).toPoint();
+      QTest::mouseClick(settings, Qt::LeftButton, Qt::NoModifier, center);
+      require(wallpaper->isVisible(), "Clicking the wallpaper thumbnail did not reopen the picker");
+      wallpaper->close();
+
+      settings->requestActivate();
+      require(QTest::qWaitForWindowActive(settings), "Settings did not receive keyboard focus");
+      settings->contentItem()->forceActiveFocus();
+      for (int step = 0; step < 20 && !thumbnail->hasActiveFocus(); ++step) {
+        QTest::keyClick(settings, Qt::Key_Tab);
+      }
+      require(thumbnail->hasActiveFocus(), "Tab did not focus the wallpaper thumbnail");
+      QTest::keyClick(settings, Qt::Key_Space);
+      require(wallpaper->isVisible(), "Space on the wallpaper thumbnail did not reopen the picker");
+
+      controller->select(path);
+      require(controller->apply(), "Cannot apply the preview fixture");
+      require(QTest::qWaitFor([&] {
+                const auto frame = settings->grabWindow();
+                const auto pixel = center * frame.devicePixelRatio();
+                return frame.rect().contains(pixel) && frame.pixelColor(pixel) == QColor(Qt::darkCyan);
+              }),
+              "Applied wallpaper did not render in the Appearance thumbnail");
+
       settings->close();
       require(wallpaper->isVisible(), "Closing Settings closed picker");
       activate("audio");

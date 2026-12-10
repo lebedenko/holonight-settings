@@ -102,20 +102,117 @@ Flickable {
                 HnSettingsRow {
                     titleText: qsTr("Current wallpaper")
                     descriptionText: root.wallpaperController ? root.wallpaperController.currentPath.split("/").pop() : ""
+                    sizeRole: HnControlSize.Hero
+                    contentHorizontalPadding: root.rowHorizontalPadding
                     Layout.fillWidth: true
+
                     control: Component {
-                        RowLayout {
-                            Image {
-                                source: root.wallpaperController ? root.wallpaperController.currentImage : ""
-                                sourceSize: Qt.size(160, 90)
-                                asynchronous: true
-                                fillMode: Image.PreserveAspectFit
-                                Layout.preferredWidth: 120
-                                Layout.preferredHeight: 68
+                        Controls.AbstractButton {
+                            id: thumbnail
+
+                            objectName: "wallpaperThumbnail"
+                            text: qsTr("Change wallpaper")
+                            implicitWidth: 120
+                            implicitHeight: 68
+                            padding: 0
+                            hoverEnabled: true
+                            activeFocusOnTab: true
+                            onClicked: root.wallpaperController.openRequested()
+
+                            readonly property real cornerRadius: HnAppearance.roundedRadius(
+                                HnSurfaceRole.Control, width, height, HnAppearance.revision)
+
+                            Controls.ToolTip.text: text
+                            Controls.ToolTip.delay: 500
+                            Controls.ToolTip.visible: hovered
+
+                            HoverHandler {
+                                cursorShape: Qt.PointingHandCursor
                             }
-                            Controls.Button {
-                                text: qsTr("Change…")
-                                onClicked: root.wallpaperController.openRequested()
+
+                            background: Rectangle {
+                                radius: thumbnail.cornerRadius
+                                color: HoloniightPalette.surfaceElevated
+                            }
+
+                            contentItem: Item {
+                                Image {
+                                    id: wallpaperImage
+
+                                    anchors.fill: parent
+                                    visible: false
+                                    source: root.wallpaperController ? root.wallpaperController.currentImage : ""
+                                    sourceSize: Qt.size(160, 90)
+                                    asynchronous: true
+                                    fillMode: Image.PreserveAspectFit
+                                }
+
+                                HnIcon {
+                                    anchors.centerIn: parent
+                                    size: 24
+                                    visible: !previewCanvas.imageReady
+                                    source: "qrc:/qt/qml/Holonight/Controls/assets/generic-file.svg"
+                                }
+
+                                Canvas {
+                                    id: previewCanvas
+
+                                    anchors.centerIn: parent
+                                    width: wallpaperImage.paintedWidth
+                                    height: wallpaperImage.paintedHeight
+                                    contextType: "2d"
+
+                                    property url loadedSource
+                                    property bool imageReady: false
+
+                                    readonly property url imageSource: wallpaperImage.status === Image.Ready
+                                        ? wallpaperImage.source : ""
+                                    readonly property real cornerRadius: Math.min(thumbnail.cornerRadius,
+                                                                                  width / 2, height / 2)
+
+                                    onImageSourceChanged: {
+                                        if (loadedSource.toString() !== "")
+                                            unloadImage(loadedSource)
+                                        loadedSource = imageSource
+                                        // Canvas resolves drawImage through its own image cache.
+                                        if (loadedSource.toString() !== "")
+                                            loadImage(loadedSource, wallpaperImage.sourceSize)
+                                        refreshPreview()
+                                    }
+
+                                    function refreshPreview(): void {
+                                        imageReady = loadedSource.toString() !== "" && isImageLoaded(loadedSource)
+                                        requestPaint()
+                                    }
+
+                                    onImageLoaded: refreshPreview()
+                                    onCornerRadiusChanged: requestPaint()
+                                    onWidthChanged: requestPaint()
+                                    onHeightChanged: requestPaint()
+
+                                    onPaint: {
+                                        const ctx = getContext("2d")
+                                        ctx.clearRect(0, 0, width, height)
+                                        if (!imageReady)
+                                            return
+
+                                        ctx.save()
+                                        ctx.beginPath()
+                                        ctx.roundedRect(0, 0, width, height, cornerRadius, cornerRadius)
+                                        ctx.clip()
+                                        ctx.drawImage(loadedSource.toString(), 0, 0, width, height)
+                                        ctx.restore()
+                                    }
+                                }
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: thumbnail.cornerRadius
+                                    color: "transparent"
+                                    border.width: thumbnail.activeFocus ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+                                    border.color: thumbnail.activeFocus || thumbnail.hovered
+                                        ? HoloniightPalette.borderFocus : HoloniightPalette.borderPassive
+                                }
                             }
                         }
                     }

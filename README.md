@@ -79,12 +79,12 @@ included. Save and Discard use the application footer. See the
 ## Wallpaper picker
 
 Run `holonight-settings --wallpaper` to open the dedicated Wallpaper window.
-The **Change Wallpaper** launcher, Appearance's **Change…** button, and the shell
-desktop menu open the same picker. Settings and Wallpaper share one process and
-close independently. Choose a folder or Favorites, select an image and display,
-and press **Apply**. **Apply to all displays** keeps the shell's last-image
-fallback. Closing discards unapplied assignments; added folders and favorites
-persist in `$XDG_CONFIG_HOME/holonight/settings-wallpapers.ini`.
+The **Change Wallpaper** launcher, the wallpaper thumbnail in Appearance, and
+the shell desktop menu open the same picker. Settings and Wallpaper share one
+process and close independently. Choose a folder or Favorites, select an image
+and display, and press **Apply**. **Apply to all displays** keeps the shell's
+last-image fallback. Closing discards unapplied assignments; added folders and
+favorites persist in `$XDG_CONFIG_HOME/holonight/settings-wallpapers.ini`.
 
 See [the feature record](docs/sdd/dedicated-wallpaper-picker.md) for activation,
 conflict resolution, and display assignment behavior.

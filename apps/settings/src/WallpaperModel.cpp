@@ -25,7 +25,7 @@ struct ScanResult {
   QStringList watched;
   QStringList errors;
 };
-void scanFolder(const QString& folder, ScanResult& result, QSet<QString>& seen) {
+void scanFolder(const QString& folder, ScanResult& result, QHash<QString, qsizetype>& indices) {
   auto& entries = result.entries;
   auto& watched = result.watched;
   auto& errors = result.errors;
@@ -38,30 +38,29 @@ void scanFolder(const QString& folder, ScanResult& result, QSet<QString>& seen) 
     return;
   }
   watched << folder;
-  QDirIterator iterator(folder, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+  QDirIterator iterator(folder, QDir::Files);
   while (iterator.hasNext()) {
     iterator.next();
     const QFileInfo file = iterator.fileInfo();
-    if (file.isDir()) {
-      if (!file.isSymLink()) {
-        watched << file.absoluteFilePath();
-      }
-      continue;
-    }
     const auto path = file.canonicalFilePath();
-    if (path.isEmpty() || seen.contains(path)) {
+    if (path.isEmpty()) {
       continue;
     }
-    seen.insert(path);
+    if (const auto existing = indices.constFind(path); existing != indices.cend()) {
+      entries[*existing].roots.insert(folder);
+      continue;
+    }
     QImageReader reader(path);
     if (!raster(reader) || !reader.size().isValid()) {
       continue;
     }
+    indices.insert(path, entries.size());
     entries << WallpaperModel::Entry{
         .path = path,
         .size = reader.size(),
         .bytes = file.size(),
         .modified = file.lastModified().toMSecsSinceEpoch(),
+        .roots = {folder},
     };
     watched << path;
   }
@@ -123,11 +122,15 @@ WallpaperModel::WallpaperModel(QObject* parent, const QString& settingsPath)
       const auto path = canonical(location + QStringLiteral("/wallpapers/holonight"));
       if (!path.isEmpty()) {
         folders_ << path;
+        built_in_folders_.insert(path, FolderKind::Holonight);
       }
     }
     const auto pictures = canonical(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation));
     if (!pictures.isEmpty()) {
       folders_ << pictures;
+      if (!built_in_folders_.contains(pictures)) {
+        built_in_folders_.insert(pictures, FolderKind::Pictures);
+      }
     }
   }
   folders_ << user_folders_;
@@ -140,6 +143,9 @@ WallpaperModel::WallpaperModel(QObject* parent, const QString& settingsPath)
   connect(&debounce_, &QTimer::timeout, this, &WallpaperModel::refresh);
 }
 WallpaperModel::~WallpaperModel() { pool_.waitForDone(); }
+WallpaperModel::FolderKind WallpaperModel::folderKind(const QString& path) const {
+  return built_in_folders_.value(path, FolderKind::User);
+}
 int WallpaperModel::rowCount(const QModelIndex& parent) const {
   return parent.isValid() ? 0 : static_cast<int>(entries_.size());
 }
@@ -168,6 +174,8 @@ QVariant WallpaperModel::data(const QModelIndex& index, int role) const {
     case Thumbnail:
       return QUrl(QStringLiteral("image://wallpaper/") + QString::fromLatin1(QUrl::toPercentEncoding(entry.path)) +
                   QStringLiteral("?%1").arg(entry.modified));
+    case Roots:
+      return QVariant::fromValue(entry.roots);
     default:
       return {};
   }
@@ -232,9 +240,9 @@ void WallpaperModel::refresh() {
   pool_.clear();
   pool_.start([this, folders = folders_, generation] {
     ScanResult result;
-    QSet<QString> seen;
+    QHash<QString, qsizetype> indices;
     for (const auto& folder : folders) {
-      scanFolder(folder, result, seen);
+      scanFolder(folder, result, indices);
     }
     auto& entries = result.entries;
     std::ranges::sort(entries, [](const Entry& left, const Entry& right) {
@@ -292,7 +300,7 @@ bool WallpaperFilter::filterAcceptsRow(int row, const QModelIndex& parent) const
     return sourceModel()->data(index, WallpaperModel::Favorite).toBool();
   }
   return collection_.isEmpty() ||
-         sourceModel()->data(index, WallpaperModel::Path).toString().startsWith(collection_ + '/');
+         sourceModel()->data(index, WallpaperModel::Roots).value<QSet<QString>>().contains(collection_);
 }
 QQuickImageResponse* WallpaperImageProvider::requestImageResponse(const QString& identifier, const QSize& size) {
   const auto path = QUrl::fromPercentEncoding(identifier.section('?', 0, 0).toUtf8());

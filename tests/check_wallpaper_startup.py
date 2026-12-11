@@ -12,6 +12,10 @@ with tempfile.TemporaryDirectory(prefix='wallpaper-acceptance-') as directory:
     env = os.environ.copy()
     for name in ('config', 'data', 'runtime', 'cache'):
         (root / name).mkdir(mode=0o700)
+    pictures = root / 'Pictures'
+    pictures.mkdir()
+    (root / 'config' / 'user-dirs.dirs').write_text(f'XDG_PICTURES_DIR="{pictures}"\n')
+    (root / 'data' / 'wallpapers' / 'holonight').mkdir(parents=True)
     for key in ('HYPRLAND_INSTANCE_SIGNATURE', 'SWAYSOCK', 'LABWC_PID'):
         env.pop(key, None)
     env['XDG_CURRENT_DESKTOP'] = 'labwc'

@@ -4,6 +4,7 @@
 #include <QAbstractListModel>
 #include <QFileSystemWatcher>
 #include <QQuickAsyncImageProvider>
+#include <QSet>
 #include <QSettings>
 #include <QSortFilterProxyModel>
 #include <QThreadPool>
@@ -29,12 +30,17 @@ class WallpaperModel : public QAbstractListModel {
     Bytes,
     Favorite,
     Thumbnail,
+    Roots,
   };
+  enum class FolderKind : std::uint8_t { User, Holonight, Pictures };
+  Q_ENUM(FolderKind)
+
   struct Entry {
     QString path;
     QSize size;
     qint64 bytes;
     qint64 modified;
+    QSet<QString> roots;
   };
   explicit WallpaperModel(QObject* parent = nullptr, const QString& settingsPath = {});
   ~WallpaperModel() override;
@@ -45,6 +51,7 @@ class WallpaperModel : public QAbstractListModel {
   [[nodiscard]] QStringList folders() const { return folders_; }
   [[nodiscard]] bool loading() const { return loading_; }
   [[nodiscard]] QString error() const { return error_; }
+  Q_INVOKABLE [[nodiscard]] FolderKind folderKind(const QString& path) const;
   Q_INVOKABLE void refresh();
   Q_INVOKABLE void addFolder(const QUrl& folder);
   Q_INVOKABLE void toggleFavorite(const QString& path);
@@ -60,6 +67,7 @@ class WallpaperModel : public QAbstractListModel {
   QThreadPool pool_;
   QList<Entry> entries_;
   QStringList folders_;
+  QHash<QString, FolderKind> built_in_folders_;
   QStringList user_folders_;
   QStringList favorites_;
   QString error_;

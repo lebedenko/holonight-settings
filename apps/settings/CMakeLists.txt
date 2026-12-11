@@ -99,6 +99,12 @@ function(add_settings_application target main_source)
       BASE "${PROJECT_SOURCE_DIR}/assets"
       FILES
           ${SETTINGS_NAVIGATION_ICONS}
+          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/bookmark.svg"
+          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/folder-add.svg"
+          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/folder.svg"
+          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/gallery.svg"
+          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/landscape.svg"
+          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/pictures.svg"
           "${PROJECT_SOURCE_DIR}/assets/holonight-settings.svg"
   )
 

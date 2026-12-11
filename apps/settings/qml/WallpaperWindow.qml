@@ -49,22 +49,37 @@ HnApplicationWindow {
                 anchors.fill: parent
                 applicationName: qsTr("Wallpapers")
                 currentPage: root.wallpapers.collection
+                function iconSource(name: string): url {
+                    return "qrc:/HolonightSettings/wallpaper-navigation/" + name + ".svg";
+                }
+
+                function folderPage(folder: string): var {
+                    const kind = root.browser.folderKind(folder);
+                    const holonight = kind === WallpaperModel.Holonight;
+                    const pictures = kind === WallpaperModel.Pictures;
+                    return {
+                        key: folder,
+                        label: holonight ? qsTr("HoloNight") : folder.split("/").pop(),
+                        iconSource: navigation.iconSource(holonight ? "landscape" : pictures ? "pictures" : "folder")
+                    };
+                }
+
                 pages: [
                     {
                         key: "",
-                        label: qsTr("All Wallpapers")
+                        label: qsTr("All Wallpapers"),
+                        iconSource: navigation.iconSource("gallery")
                     },
                     {
                         key: "favorites",
-                        label: qsTr("Favorites")
+                        label: qsTr("Favorites"),
+                        iconSource: navigation.iconSource("bookmark")
                     },
-                    ...root.browser.folders.map(folder => ({
-                                key: folder,
-                                label: folder.endsWith("/wallpapers/holonight") ? qsTr("HoloNight") : folder.split("/").pop()
-                            })),
+                    ...root.browser.folders.map(folder => navigation.folderPage(folder)),
                     {
                         key: "add-folder",
-                        label: qsTr("Add Folder…")
+                        label: qsTr("Add Folder…"),
+                        iconSource: navigation.iconSource("folder-add")
                     }
                 ]
                 onPageRequested: key => {

@@ -89,11 +89,11 @@ Item {
                 sizeRole: HnControlSize.Large
                 title: navDelegate.modelData.label
                 checked: root.currentPage === navDelegate.modelData.key
-                leadingContent: navDelegate.modelData.icon ? navigationIcon : null
+                leadingContent: navDelegate.modelData.iconSource || navDelegate.modelData.icon ? navigationIcon : null
                 Component {
                     id: navigationIcon
                     HnIcon {
-                        source: "qrc:/HolonightSettings/settings-navigation/" + navDelegate.modelData.icon + ".svg"
+                        source: navDelegate.modelData.iconSource || "qrc:/HolonightSettings/settings-navigation/" + navDelegate.modelData.icon + ".svg"
                         rendering: HnIcon.Semantic
                         size: HnMetrics.iconSize(navDelegate.resolvedSizeRole)
                         iconState: navDelegate.checked ? HnIcon.Active : HnIcon.Normal

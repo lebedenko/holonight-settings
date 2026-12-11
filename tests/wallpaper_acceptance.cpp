@@ -7,12 +7,15 @@
 
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDir>
+#include <QFile>
 #include <QImage>
 #include <QMetaEnum>
 #include <QProcess>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextStream>
@@ -33,6 +36,28 @@ QQuickWindow* find(const QString& title) {
     }
   }
   return nullptr;
+}
+QQuickItem* findItem(QQuickItem* parent, const QString& name) {
+  if (parent->objectName() == name) {
+    return parent;
+  }
+  for (auto* child : parent->childItems()) {
+    if (auto* item = findItem(child, name)) {
+      return item;
+    }
+  }
+  return nullptr;
+}
+void verifyIcon(QQuickWindow* window, const QString& key, const QString& name) {
+  const auto delegate_name = QStringLiteral("navDelegate-") + key;
+  const auto resource = QStringLiteral("/HolonightSettings/wallpaper-navigation/") + name + QStringLiteral(".svg");
+  require(QFile::exists(':' + resource), "Missing bundled navigation icon");
+  require(QTest::qWaitFor([&] {
+            const auto* delegate = findItem(window->contentItem(), delegate_name);
+            const auto* icon = delegate ? delegate->property("leadingItem").value<QQuickItem*>() : nullptr;
+            return icon && icon->property("source").toUrl() == QUrl(QStringLiteral("qrc:") + resource);
+          }),
+          qPrintable(QStringLiteral("Missing navigation icon %1 for %2").arg(name, key)));
 }
 void activate(const QString& action) {
   auto message = QDBusMessage::createMethodCall("org.holonight.Settings", "/org/holonight/Settings",
@@ -67,23 +92,34 @@ int main(int argc, char** argv) {
       QTemporaryDir images;
       QImage image(640, 360, QImage::Format_RGB32);
       image.fill(Qt::darkCyan);
-      const auto path = images.filePath("wallpaper ?#.png");
+      const auto added_pictures = images.filePath("Pictures");
+      const auto added_holonight = images.filePath("wallpapers/holonight");
+      require(QDir().mkpath(added_pictures) && QDir().mkpath(added_holonight), "Cannot create folder fixtures");
+      const auto path = added_pictures + QStringLiteral("/wallpaper ?#.png");
       require(image.save(path), "Cannot save fixture");
-      QSignalSpy scanned(browser, &WallpaperModel::stateChanged);
       auto* chooser = wallpaper->findChild<PortalFolderChooser*>(QStringLiteral("wallpaperFolderChooser"));
       require(chooser != nullptr, "Missing portal folder chooser");
-      chooser->folderSelected(QUrl::fromLocalFile(images.path()));
-      require(!browser->loading() || scanned.wait(5000), "Wallpaper scan timed out");
+      chooser->folderSelected(QUrl::fromLocalFile(added_pictures));
+      chooser->folderSelected(QUrl::fromLocalFile(added_holonight));
+      require(QTest::qWaitFor([&] { return !browser->loading(); }), "Wallpaper scan timed out");
       auto* filter = wallpaper->property("wallpapers").value<WallpaperFilter*>();
       require(filter != nullptr, "Missing wallpaper filter");
       auto* navigation = wallpaper->findChild<QObject*>(QStringLiteral("wallpaperNavigation"));
       require(navigation != nullptr, "Missing shared navigation panel");
+      verifyIcon(wallpaper, {}, "gallery");
+      verifyIcon(wallpaper, "favorites", "bookmark");
+      verifyIcon(wallpaper, QDir(qEnvironmentVariable("XDG_DATA_HOME")).absoluteFilePath("wallpapers/holonight"),
+                 "landscape");
+      verifyIcon(wallpaper, QStandardPaths::writableLocation(QStandardPaths::PicturesLocation), "pictures");
+      verifyIcon(wallpaper, added_pictures, "folder");
+      verifyIcon(wallpaper, added_holonight, "folder");
+      verifyIcon(wallpaper, "add-folder", "folder-add");
       require(QMetaObject::invokeMethod(navigation, "pageRequested", Q_ARG(QString, QStringLiteral("favorites"))),
               "Cannot select favorites through the navigation menu");
       require(filter->collection() == QStringLiteral("favorites"), "Navigation did not select favorites");
-      require(QMetaObject::invokeMethod(navigation, "pageRequested", Q_ARG(QString, images.path())),
+      require(QMetaObject::invokeMethod(navigation, "pageRequested", Q_ARG(QString, added_pictures)),
               "Cannot select folder through the navigation menu");
-      require(filter->collection() == images.path(), "Navigation did not select the folder");
+      require(filter->collection() == added_pictures, "Navigation did not select the folder");
       auto* preview = wallpaper->findChild<QObject*>(QStringLiteral("wallpaperPreviewImage"));
       require(preview != nullptr, "Missing wallpaper preview");
       const auto fill_mode = preview->metaObject()->enumerator(preview->metaObject()->indexOfEnumerator("FillMode"));

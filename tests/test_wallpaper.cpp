@@ -113,32 +113,60 @@ TEST(WallpaperControllerTest, StorageFailureRetainsSelection) {
   EXPECT_FALSE(controller.apply());
   EXPECT_EQ(controller.selectedPath(), selected);
 }
-TEST(WallpaperModelTest, DeduplicatesRecursiveSourcesAndPersistsFavorites) {
+TEST(WallpaperModelTest, BrowsesConfiguredRootsAndPersistsFavorites) {
   QTemporaryDir folder;
-  ASSERT_TRUE(QDir(folder.path()).mkdir("child"));
-  const auto path = image(folder.filePath("child"), "wall.png");
+  const auto child = folder.filePath("child");
+  const auto unconfigured = folder.filePath("child/unconfigured");
+  ASSERT_TRUE(QDir(folder.path()).mkpath(unconfigured));
+  const auto parent_image = image(folder.path(), "parent.png");
+  const auto child_image = image(child, "child.png");
+  image(unconfigured, "excluded.png");
   write(folder.filePath("child/corrupt.png"), "not an image");
+  ASSERT_TRUE(QFile::link(parent_image, folder.filePath("child/linked.png")));
   const auto settings = folder.filePath("picker.ini");
+  const auto paths = [](const WallpaperFilter& proxy) {
+    QStringList result;
+    for (int row = 0; row < proxy.rowCount(); ++row) {
+      result << proxy.data(proxy.index(row, 0), WallpaperModel::Path).toString();
+    }
+    return result;
+  };
+  const QStringList library{child_image, parent_image};
   {
     WallpaperModel model(nullptr, settings);
     WallpaperFilter proxy(&model);
     model.addFolder(QUrl::fromLocalFile(folder.path()));
-    model.addFolder(QUrl::fromLocalFile(folder.filePath("child")));
-    model.refresh();
     QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 5000);
+    EXPECT_EQ(paths(proxy), QStringList{parent_image});
+
+    model.addFolder(QUrl::fromLocalFile(child));
+    QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 5000);
+    EXPECT_EQ(paths(proxy), library);
     proxy.setCollection(folder.path());
-    ASSERT_EQ(proxy.rowCount(), 1);
-    EXPECT_EQ(proxy.data(proxy.index(0, 0), WallpaperModel::Path).toString(), path);
-    model.toggleFavorite(path);
-    proxy.setCollection("favorites");
-    EXPECT_EQ(proxy.rowCount(), 1);
+    EXPECT_EQ(paths(proxy), QStringList{parent_image});
+    proxy.setCollection(child);
+    EXPECT_EQ(paths(proxy), library);
+
+    WallpaperFilter favorites(&model);
+    favorites.setCollection("favorites");
+    proxy.setCollection({});
+    EXPECT_EQ(favorites.rowCount(), 0);
+    model.toggleFavorite(parent_image);
+    EXPECT_EQ(paths(favorites), QStringList{parent_image});
+    EXPECT_EQ(paths(proxy), library);
+    model.toggleFavorite(parent_image);
+    EXPECT_EQ(favorites.rowCount(), 0);
+    EXPECT_EQ(paths(proxy), library);
+    model.toggleFavorite(parent_image);
   }
+
   WallpaperModel restored(nullptr, settings);
   restored.refresh();
   QTRY_VERIFY_WITH_TIMEOUT(!restored.loading(), 5000);
-  WallpaperFilter favorites(&restored);
-  favorites.setCollection("favorites");
-  EXPECT_EQ(favorites.rowCount(), 1);
+  WallpaperFilter proxy(&restored);
+  EXPECT_EQ(paths(proxy), library);
+  proxy.setCollection("favorites");
+  EXPECT_EQ(paths(proxy), QStringList{parent_image});
 }
 TEST(WallpaperModelTest, RefreshInvalidatesThumbnailAndRemovesDeletedImages) {
   QTemporaryDir folder;
@@ -154,13 +182,9 @@ TEST(WallpaperModelTest, RefreshInvalidatesThumbnailAndRemovesDeletedImages) {
   ASSERT_TRUE(file.open(QIODevice::ReadWrite));
   ASSERT_TRUE(file.setFileTime(QDateTime::currentDateTime().addSecs(5), QFileDevice::FileModificationTime));
   file.close();
-  model.refresh();
-  QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 5000);
-  EXPECT_NE(proxy.data(proxy.index(0, 0), WallpaperModel::Thumbnail), original);
+  QTRY_VERIFY_WITH_TIMEOUT(proxy.data(proxy.index(0, 0), WallpaperModel::Thumbnail) != original, 5000);
   ASSERT_TRUE(QFile::remove(path));
-  model.refresh();
-  QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 5000);
-  EXPECT_EQ(proxy.rowCount(), 0);
+  QTRY_VERIFY_WITH_TIMEOUT(proxy.rowCount() == 0, 5000);
 }
 
 TEST(WallpaperModelTest, LatestRefreshDiscardsOlderScansAndSkipsDirectorySymlinks) {

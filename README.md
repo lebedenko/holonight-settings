@@ -86,6 +86,11 @@ and display, and press **Apply**. **Apply to all displays** keeps the shell's
 last-image fallback. Closing discards unapplied assignments; added folders and
 favorites persist in `$XDG_CONFIG_HOME/holonight/settings-wallpapers.ini`.
 
+The picker scans images directly inside each configured folder. Add a subfolder
+explicitly to browse its images. **All Wallpapers** combines the images from
+every configured folder and shows each image once. **Favorites** shows the
+starred images from that library, and they remain visible in **All Wallpapers**.
+
 See [the feature record](docs/sdd/dedicated-wallpaper-picker.md) for activation,
 conflict resolution, and display assignment behavior.
 

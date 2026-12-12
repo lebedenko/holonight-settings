@@ -28,8 +28,15 @@ SettingsApplication::SettingsApplication(int& argc, char** argv) : QGuiApplicati
   setDesktopFileName(QStringLiteral("org.holonight.Settings"));
 
   activation_service_ = std::make_unique<SettingsActivationService>();
-  const SettingsActivationService::StartupRole role = activation_service_->arbitrate(
-      SettingsActivationService::platformDataFromEnvironment(), arguments().contains(QStringLiteral("--wallpaper")));
+  using StartupRequest = SettingsActivationService::StartupRequest;
+  const auto args = arguments();
+  auto request = StartupRequest::Settings;
+  if (args.contains(QStringLiteral("--dbus-activated"))) {
+    request = StartupRequest::DBusActivated;
+  } else if (args.contains(QStringLiteral("--wallpaper"))) {
+    request = StartupRequest::Wallpaper;
+  }
+  const auto role = activation_service_->arbitrate(SettingsActivationService::platformDataFromEnvironment(), request);
   if (role == SettingsActivationService::StartupRole::Secondary) {
     return;
   }
@@ -48,9 +55,9 @@ SettingsApplication::SettingsApplication(int& argc, char** argv) : QGuiApplicati
           &SettingsApplication::openWallpaper);
   connect(wallpaper_controller_.get(), &WallpaperController::openRequested, this,
           [this] { activation_service_->ActivateAction(QStringLiteral("wallpaper"), {}, {}); });
-  if (arguments().contains(QStringLiteral("--wallpaper"))) {
+  if (request == StartupRequest::Wallpaper) {
     openWallpaper({});
-  } else {
+  } else if (request == StartupRequest::Settings) {
     openSettings();
   }
 }

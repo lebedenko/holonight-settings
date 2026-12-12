@@ -211,7 +211,7 @@ TEST(WallpaperModelTest, MergesSystemRootsAndWatchesNestedChanges) {
   const auto local = folder.filePath("usr/local/share/backgrounds/holonight");
   WallpaperModel model(nullptr, folder.filePath("picker.ini"), {system, local});
   WallpaperFilter collection(&model);
-  collection.setCollection(model.holonightCollection());
+  collection.setCollection(WallpaperModel::holonightCollection());
   model.refresh();
   QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 5000);
   EXPECT_TRUE(model.error().isEmpty());

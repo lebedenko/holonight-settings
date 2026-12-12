@@ -140,6 +140,16 @@ if(BUILD_APP)
         $<TARGET_FILE:wallpaper_acceptance> ${wallpaper_args})
     set_tests_properties(wallpaper_opening_order_${order} PROPERTIES TIMEOUT 30)
   endforeach()
+  foreach(action IN ITEMS wallpaper settings)
+    set(action_args)
+    if(action STREQUAL "settings")
+      set(action_args --settings-action)
+    endif()
+    add_test(NAME settings_cold_activation_${action}
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_wallpaper_startup.py
+        $<TARGET_FILE:wallpaper_acceptance> --dbus-activated ${action_args})
+    set_tests_properties(settings_cold_activation_${action} PROPERTIES TIMEOUT 30)
+  endforeach()
 endif()
 
 if(BUILD_APP)

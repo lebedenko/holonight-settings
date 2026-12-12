@@ -14,8 +14,7 @@ mkdir -p /work/output
     test -x "$stage/bin/holonight-settings"
     if find "$stage" -type f -name 'test_*' | grep .; then exit 1; fi
     service="$stage/share/dbus-1/services/org.holonight.Settings.service"
-    grep -Fx "Exec=$stage/bin/holonight-settings" "$service"
-    test -x "$(sed -n 's/^Exec=//p' "$service")"
+    grep -Fx "Exec=$stage/bin/holonight-settings --dbus-activated" "$service"
     for mode in default environment command-line configuration; do
       python3 tests/check_settings_startup.py "$stage/bin/holonight-settings" "$stage/lib/qt6/qml" "$mode" \
         --forbid-qml-root "$prefix/lib/qt6/qml" --evidence-dir /work/output/installed-startup

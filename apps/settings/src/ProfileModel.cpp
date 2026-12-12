@@ -123,9 +123,10 @@ void ProfileModel::refreshProfile() {
   auto message = QDBusMessage::createMethodCall(
       owner_, account_path_, QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("GetAll"));
   message << kUserInterface;
-  auto* pending = new QDBusPendingCallWatcher(bus_.asyncCall(message, kReadTimeoutMs), this);
-  connect(pending, &QDBusPendingCallWatcher::finished, this,
-          [this, pending, generation = generation_, request = ++read_request_] {
+  auto* watcher = new QDBusPendingCallWatcher(bus_.asyncCall(message, kReadTimeoutMs));
+  watcher->setParent(this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this,
+          [this, generation = generation_, request = ++read_request_](QDBusPendingCallWatcher* pending) {
             const QDBusPendingReply<QVariantMap> reply = *pending;
             pending->deleteLater();
             if (generation != generation_ || request != read_request_) {
@@ -280,7 +281,7 @@ void ProfileModel::readSavedAvatar(const QString& path) {
       icon_.error = tr("The saved avatar could not be read. Select Save Avatar to try again.");
     } else {
       avatar_image_ = std::move(saved);
-      avatar_file_.reset();
+      avatar_file_ = nullptr;
       // Discard any profile read started before the saved image was confirmed.
       refreshProfile();
       emit avatarChanged();

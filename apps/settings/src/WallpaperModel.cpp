@@ -122,8 +122,10 @@ class ThumbnailResponse : public QQuickImageResponse {
 }  // namespace
 WallpaperModel::WallpaperModel(QObject* parent, const QString& settingsPath)
     : WallpaperModel(parent, settingsPath,
-                     {QStringLiteral("/usr/share/backgrounds/holonight"),
-                      QStringLiteral("/usr/local/share/backgrounds/holonight")}) {}
+                     {
+                         QStringLiteral("/usr/share/backgrounds/holonight"),
+                         QStringLiteral("/usr/local/share/backgrounds/holonight"),
+                     }) {}
 WallpaperModel::WallpaperModel(QObject* parent, const QString& settingsPath, QStringList collectionRoots)
     : QAbstractListModel(parent),
       settings_(settingsPath.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) +

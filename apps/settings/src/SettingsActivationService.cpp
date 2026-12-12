@@ -75,7 +75,8 @@ SettingsActivationService::~SettingsActivationService() {
 }
 
 SettingsActivationService::StartupRole SettingsActivationService::arbitrate(const QVariantMap& platform_data,
-                                                                            bool wallpaper) {
+                                                                            StartupRequest request) {
+  const bool wallpaper = request == StartupRequest::Wallpaper;
   if (!connection_.isConnected()) {
     error_string_ = tr("The session D-Bus is unavailable: %1").arg(connection_.lastError().message());
     return StartupRole::Error;
@@ -97,11 +98,20 @@ SettingsActivationService::StartupRole SettingsActivationService::arbitrate(cons
                                  QDBusConnectionInterface::DontAllowReplacement);
   if (registration.isValid() && registration.value() == QDBusConnectionInterface::ServiceRegistered) {
     owns_service_ = true;
-    requestActivation({.platform_data = platform_data, .page_key = std::nullopt, .wallpaper = wallpaper});
+    if (request != StartupRequest::DBusActivated) {
+      requestActivation({.platform_data = platform_data, .page_key = std::nullopt, .wallpaper = wallpaper});
+    }
     return StartupRole::Primary;
   }
 
   connection_.unregisterObject(QLatin1String(kObjectPath));
+  if (request == StartupRequest::DBusActivated) {
+    if (registration.isValid()) {
+      return StartupRole::Secondary;
+    }
+    error_string_ = tr("Could not register the settings activation service: %1").arg(registration.error().message());
+    return StartupRole::Error;
+  }
   if (forwardActivation(platform_data, wallpaper)) {
     return StartupRole::Secondary;
   }

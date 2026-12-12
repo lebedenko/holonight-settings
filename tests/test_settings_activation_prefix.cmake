@@ -15,6 +15,6 @@ set(service_file "${CMAKE_CURRENT_BINARY_DIR}/org.holonight.Settings-${prefix_id
 configure_settings_activation_service("${service_file}")
 
 file(READ "${service_file}" service_contents)
-if(NOT service_contents MATCHES "Exec=${EXPECTED_EXEC}([\r\n]|$)")
-  message(FATAL_ERROR "Expected Exec=${EXPECTED_EXEC}, got:\n${service_contents}")
+if(NOT service_contents MATCHES "Exec=${EXPECTED_EXEC} --dbus-activated([\r\n]|$)")
+  message(FATAL_ERROR "Expected Exec=${EXPECTED_EXEC} --dbus-activated, got:\n${service_contents}")
 endif()

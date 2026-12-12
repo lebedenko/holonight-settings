@@ -29,7 +29,7 @@ class FakeManager : public QObject {
   Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Accounts")
 
  public Q_SLOTS:
-  QDBusObjectPath FindUserById(qlonglong uid) {
+  static QDBusObjectPath FindUserById(qlonglong uid) {
     EXPECT_EQ(uid, getuid());
     return QDBusObjectPath(kUserPath);
   }
@@ -95,39 +95,44 @@ class FakePasswordChangeController : public PasswordChangeController {
 
 class ProfileModelTest : public testing::Test {
  protected:
-  const QString connection_name = QUuid::createUuid().toString(QUuid::WithoutBraces);
-  QDBusConnection server = QDBusConnection::connectToBus(QDBusConnection::SessionBus, connection_name);
-  FakeManager manager;
-  FakeUser user;
-  QTemporaryDir directory;
+  [[nodiscard]] FakeUser& user() { return user_; }
+  [[nodiscard]] const QTemporaryDir& directory() const { return directory_; }
+  [[nodiscard]] QDBusConnection& server() { return server_; }
 
   void SetUp() override {
-    if (!server.isConnected()) {
+    if (!server_.isConnected()) {
       GTEST_SKIP() << "A private session bus is required";
     }
-    ASSERT_TRUE(directory.isValid());
-    user.icon_destination = directory.filePath(QStringLiteral("stored"));
-    ASSERT_TRUE(server.registerService(kService));
-    ASSERT_TRUE(server.registerObject(kManagerPath, &manager, QDBusConnection::ExportAllSlots));
-    ASSERT_TRUE(server.registerObject(kUserPath, &user, QDBusConnection::ExportAllContents));
+    ASSERT_TRUE(directory_.isValid());
+    user_.icon_destination = directory_.filePath(QStringLiteral("stored"));
+    ASSERT_TRUE(server_.registerService(kService));
+    ASSERT_TRUE(server_.registerObject(kManagerPath, &manager_, QDBusConnection::ExportAllSlots));
+    ASSERT_TRUE(server_.registerObject(kUserPath, &user_, QDBusConnection::ExportAllContents));
   }
 
-  void TearDown() override { QDBusConnection::disconnectFromBus(connection_name); }
+  void TearDown() override { QDBusConnection::disconnectFromBus(connection_name_); }
 
-  QUrl createAvatar(const QColor& color = Qt::red) const {
-    const auto path = directory.filePath(QStringLiteral("input.jpg"));
+  [[nodiscard]] QUrl createAvatar(const QColor& color = Qt::red) const {
+    const auto path = directory_.filePath(QStringLiteral("input.jpg"));
     QImage image(800, 400, QImage::Format_RGB32);
     image.fill(color);
     EXPECT_TRUE(image.save(path, "JPEG"));
     return QUrl::fromLocalFile(path);
   }
+
+ private:
+  const QString connection_name_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  QDBusConnection server_ = QDBusConnection::connectToBus(QDBusConnection::SessionBus, connection_name_);
+  FakeManager manager_;
+  FakeUser user_;
+  QTemporaryDir directory_;
 };
 }  // namespace
 
 TEST_F(ProfileModelTest, SavesEachFieldIndependentlyAndKeepsDeniedAvatarForRetry) {
   ProfileModel model(QDBusConnection::sessionBus());
   ASSERT_TRUE(QTest::qWaitFor([&] { return model.available(); }));
-  EXPECT_EQ(model.userName(), user.username);
+  EXPECT_EQ(model.userName(), user().username);
   EXPECT_TRUE(model.localAccount());
 
   model.selectAvatar(createAvatar());
@@ -138,75 +143,75 @@ TEST_F(ProfileModelTest, SavesEachFieldIndependentlyAndKeepsDeniedAvatarForRetry
   EXPECT_EQ(model.displayName(), QStringLiteral("Original Name"));
   EXPECT_TRUE(model.nameSaving());
   ASSERT_TRUE(QTest::qWaitFor([&] { return model.displayName() == QStringLiteral("New Name"); }));
-  EXPECT_EQ(user.icon_calls, 0);
+  EXPECT_EQ(user().icon_calls, 0);
   EXPECT_EQ(model.avatarImage(), preview);
 
-  user.deny_icon = true;
+  user().deny_icon = true;
   model.saveAvatar();
   EXPECT_TRUE(model.avatarSaving());
   ASSERT_TRUE(QTest::qWaitFor([&] { return !model.avatarError().isEmpty(); }));
-  EXPECT_EQ(user.name, QStringLiteral("New Name"));
-  EXPECT_EQ(user.name_calls, 1);
+  EXPECT_EQ(user().name, QStringLiteral("New Name"));
+  EXPECT_EQ(user().name_calls, 1);
   EXPECT_TRUE(model.avatarDirty());
-  EXPECT_TRUE(QFileInfo::exists(user.last_avatar_source));
+  EXPECT_TRUE(QFileInfo::exists(user().last_avatar_source));
 
-  user.deny_icon = false;
+  user().deny_icon = false;
   model.saveAvatar();
   ASSERT_TRUE(QTest::qWaitFor([&] { return !model.avatarDirty(); }));
   EXPECT_FALSE(model.avatarDirty());
-  EXPECT_FALSE(QFileInfo::exists(user.last_avatar_source));
+  EXPECT_FALSE(QFileInfo::exists(user().last_avatar_source));
 }
 
 TEST_F(ProfileModelTest, RejectsInvalidImagesAndAllowsClearingTheNameAfterDenial) {
   ProfileModel model(QDBusConnection::sessionBus());
   ASSERT_TRUE(QTest::qWaitFor([&] { return model.available(); }));
-  model.selectAvatar(QUrl::fromLocalFile(directory.filePath(QStringLiteral("invalid.png"))));
+  model.selectAvatar(QUrl::fromLocalFile(directory().filePath(QStringLiteral("invalid.png"))));
   EXPECT_FALSE(model.avatarError().isEmpty());
   EXPECT_FALSE(model.avatarDirty());
   model.saveAvatar();
-  EXPECT_EQ(user.icon_calls, 0);
+  EXPECT_EQ(user().icon_calls, 0);
 
-  user.deny_name = true;
+  user().deny_name = true;
   model.saveName(QStringLiteral("  "));
   ASSERT_TRUE(QTest::qWaitFor([&] { return !model.nameError().isEmpty(); }));
   EXPECT_EQ(model.displayName(), QStringLiteral("Original Name"));
-  EXPECT_EQ(user.name, QStringLiteral("Original Name"));
+  EXPECT_EQ(user().name, QStringLiteral("Original Name"));
 
-  user.deny_name = false;
+  user().deny_name = false;
   model.saveName(QStringLiteral("  "));
   ASSERT_TRUE(QTest::qWaitFor([&] { return model.displayName().isEmpty(); }));
-  EXPECT_TRUE(user.name.isEmpty());
+  EXPECT_TRUE(user().name.isEmpty());
 }
 
 TEST_F(ProfileModelTest, RefreshesCleanFieldsAndKeepsDraftAcrossServiceLoss) {
   ProfileModel model(QDBusConnection::sessionBus());
   ASSERT_TRUE(QTest::qWaitFor([&] { return model.available(); }));
-  user.name = QStringLiteral("External Name");
-  emit user.Changed();
-  ASSERT_TRUE(QTest::qWaitFor([&] { return model.displayName() == user.name; }));
+  user().name = QStringLiteral("External Name");
+  emit user().Changed();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return model.displayName() == user().name; }));
   model.selectAvatar(createAvatar());
   const QImage draft = model.avatarImage();
 
-  ASSERT_TRUE(server.unregisterService(kService));
+  ASSERT_TRUE(server().unregisterService(kService));
   ASSERT_TRUE(QTest::qWaitFor([&] { return !model.available(); }));
   model.saveName(QStringLiteral("  "));
-  EXPECT_EQ(user.name_calls, 0);
+  EXPECT_EQ(user().name_calls, 0);
 
-  user.name = QStringLiteral("Updated While Away");
-  ASSERT_TRUE(server.registerService(kService));
+  user().name = QStringLiteral("Updated While Away");
+  ASSERT_TRUE(server().registerService(kService));
   ASSERT_TRUE(QTest::qWaitFor([&] { return model.available(); }));
-  EXPECT_EQ(model.displayName(), user.name);
+  EXPECT_EQ(model.displayName(), user().name);
   EXPECT_TRUE(model.avatarDirty());
   EXPECT_EQ(model.avatarImage(), draft);
 }
 
 TEST_F(ProfileModelTest, DiscoversReadablePngAndJpegAvatars) {
-  ProfileModel model(QDBusConnection::sessionBus(), directory.path());
+  ProfileModel model(QDBusConnection::sessionBus(), directory().path());
   EXPECT_TRUE(model.installedAvatars().isEmpty());
   const auto jpeg = createAvatar();
-  const auto png = directory.filePath(QStringLiteral("also.PNG"));
+  const auto png = directory().filePath(QStringLiteral("also.PNG"));
   ASSERT_TRUE(QImage(jpeg.toLocalFile()).save(png, "PNG"));
-  QFile invalid(directory.filePath(QStringLiteral("invalid.png")));
+  QFile invalid(directory().filePath(QStringLiteral("invalid.png")));
   ASSERT_TRUE(invalid.open(QIODevice::WriteOnly));
   ASSERT_GT(invalid.write("not an image"), 0);
   invalid.close();
@@ -223,7 +228,7 @@ TEST_F(ProfileModelTest, AvatarPickerKeyboardAndCancellation) {
   qmlRegisterType<ProfileModel>("HolonightSettings", 1, 0, "ProfileModel");
   qmlRegisterType<FakePasswordChangeController>("HolonightSettings", 1, 0, "PasswordChangeController");
 
-  ProfileModel model(QDBusConnection::sessionBus(), directory.path());
+  ProfileModel model(QDBusConnection::sessionBus(), directory().path());
   ASSERT_TRUE(QTest::qWaitFor([&] { return model.available(); }));
   QQmlEngine engine;
   QQmlComponent component(&engine);
@@ -276,7 +281,7 @@ Window {
   const auto jpeg = createAvatar();
   QImage other(jpeg.toLocalFile());
   other.fill(QColor(245, 8, 8));
-  ASSERT_TRUE(other.save(directory.filePath(QStringLiteral("other.png")), "PNG"));
+  ASSERT_TRUE(other.save(directory().filePath(QStringLiteral("other.png")), "PNG"));
   model.selectAvatar(jpeg);
   const QImage draft = model.avatarImage();
   ASSERT_TRUE(model.avatarDirty());
@@ -335,7 +340,7 @@ Window {
     QTest::keyClick(quick_window, key);
   };
 
-  user.deny_icon = true;
+  user().deny_icon = true;
   activate(save_avatar);
   EXPECT_TRUE(model.avatarSaving() || !model.avatarError().isEmpty());
   EXPECT_TRUE(isRed(centerColor()));
@@ -343,30 +348,30 @@ Window {
   EXPECT_TRUE(save_avatar->isEnabled());
   EXPECT_TRUE(isRed(centerColor()));
 
-  user.deny_icon = false;
-  user.unreadable_icon = true;
+  user().deny_icon = false;
+  user().unreadable_icon = true;
   activate(save_avatar);
   ASSERT_TRUE(QTest::qWaitFor([&] { return !model.avatarError().isEmpty(); }));
   EXPECT_TRUE(save_avatar->isVisible());
   EXPECT_TRUE(save_avatar->isEnabled());
-  EXPECT_TRUE(QFileInfo::exists(user.last_avatar_source));
+  EXPECT_TRUE(QFileInfo::exists(user().last_avatar_source));
   EXPECT_TRUE(isRed(centerColor()));
 
-  user.unreadable_icon = false;
+  user().unreadable_icon = false;
   activate(save_avatar);
   ASSERT_TRUE(QTest::qWaitFor([&] { return !save_avatar->isVisible(); }));
   ASSERT_TRUE(QTest::qWaitFor([&] { return isRed(centerColor()); }));
   EXPECT_FALSE(isRed(previewColorAt(QPointF(8, 8))));
-  EXPECT_FALSE(QFileInfo::exists(user.last_avatar_source));
-  EXPECT_EQ(user.icon, user.icon_destination);
-  EXPECT_TRUE(QFileInfo(user.icon).suffix().isEmpty());
+  EXPECT_FALSE(QFileInfo::exists(user().last_avatar_source));
+  EXPECT_EQ(user().icon, user().icon_destination);
+  EXPECT_TRUE(QFileInfo(user().icon).suffix().isEmpty());
 
   model.selectAvatar(createAvatar(Qt::blue));
   activate(save_avatar);
   ASSERT_TRUE(QTest::qWaitFor([&] { return !save_avatar->isVisible(); }));
   const auto isBlue = [](const QColor& color) { return color.blue() > 220 && color.red() < 30 && color.green() < 30; };
   ASSERT_TRUE(QTest::qWaitFor([&] { return isBlue(centerColor()); }));
-  EXPECT_EQ(user.icon, user.icon_destination);
+  EXPECT_EQ(user().icon, user().icon_destination);
 
   ProfileModel fresh(QDBusConnection::sessionBus());
   ASSERT_TRUE(QTest::qWaitFor([&] { return fresh.available(); }));
@@ -375,8 +380,8 @@ Window {
 
   QImage external(256, 128, QImage::Format_RGB32);
   external.fill(Qt::red);
-  ASSERT_TRUE(external.save(user.icon, "PNG"));
-  emit user.Changed();
+  ASSERT_TRUE(external.save(user().icon, "PNG"));
+  emit user().Changed();
   ASSERT_TRUE(QTest::qWaitFor([&] { return isRed(centerColor()); }));
 
   const auto screenshot = qEnvironmentVariable("SETTINGS_PROFILE_SCREENSHOT");
@@ -400,18 +405,18 @@ Window {
   activate(change_name, Qt::Key_Return);
   ASSERT_TRUE(QTest::qWaitFor([&] { return name_dialog->property("opened").toBool(); }));
   EXPECT_TRUE(name_field->hasActiveFocus());
-  EXPECT_EQ(name_field->property("text").toString(), user.name);
+  EXPECT_EQ(name_field->property("text").toString(), user().name);
   ASSERT_TRUE(name_field->setProperty("text", QStringLiteral("Discarded")));
   QTest::keyClick(quick_window, Qt::Key_Escape);
   ASSERT_TRUE(QTest::qWaitFor([&] { return change_name->hasActiveFocus(); }));
-  EXPECT_EQ(user.name_calls, 0);
+  EXPECT_EQ(user().name_calls, 0);
   EXPECT_EQ(model.displayName(), QStringLiteral("Original Name"));
 
   activate(change_name);
   ASSERT_TRUE(QTest::qWaitFor([&] { return name_dialog->property("opened").toBool(); }));
-  EXPECT_EQ(name_field->property("text").toString(), user.name);
+  EXPECT_EQ(name_field->property("text").toString(), user().name);
   ASSERT_TRUE(name_field->setProperty("text", QStringLiteral("Updated Name")));
-  user.deny_name = true;
+  user().deny_name = true;
   QTest::keyClick(quick_window, Qt::Key_Return);
   EXPECT_EQ(model.displayName(), QStringLiteral("Original Name"));
   ASSERT_TRUE(QTest::qWaitFor([&] { return !model.nameError().isEmpty(); }));
@@ -419,7 +424,7 @@ Window {
   EXPECT_EQ(name_field->property("text").toString(), QStringLiteral("Updated Name"));
   EXPECT_EQ(change_name->property("value").toString(), QStringLiteral("Original Name"));
 
-  user.deny_name = false;
+  user().deny_name = false;
   QTest::keyClick(quick_window, Qt::Key_Return);
   ASSERT_TRUE(QTest::qWaitFor([&] { return change_name->hasActiveFocus(); }));
   EXPECT_EQ(model.displayName(), QStringLiteral("Updated Name"));

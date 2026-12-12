@@ -59,18 +59,56 @@ void verifyIcon(QQuickWindow* window, const QString& key, const QString& name) {
           }),
           qPrintable(QStringLiteral("Missing navigation icon %1 for %2").arg(name, key)));
 }
-void activate(const QString& action) {
+void activate(const QString& action, const QVariantList& parameters = {}) {
   auto message = QDBusMessage::createMethodCall("org.holonight.Settings", "/org/holonight/Settings",
                                                 "org.freedesktop.Application", "ActivateAction");
-  message << action << QVariantList{} << QVariantMap{};
+  message << action << parameters << QVariantMap{};
   const auto reply = QDBusConnection::sessionBus().call(message, QDBus::BlockWithGui, 3000);
   require(reply.type() == QDBusMessage::ReplyMessage, "Activation failed");
+}
+void verifyServiceStartup() try {
+  require(QGuiApplication::topLevelWindows().isEmpty(), "Service startup created a window before activation");
+
+  QProcess duplicate;
+  QSignalSpy completed(&duplicate, &QProcess::finished);
+  duplicate.start(QCoreApplication::applicationDirPath() + "/holonight-settings", {"--dbus-activated"});
+  require(completed.wait(5000), "Duplicate service startup timed out");
+  require(duplicate.exitStatus() == QProcess::NormalExit && duplicate.exitCode() == 0,
+          "Duplicate service startup failed");
+  require(QGuiApplication::topLevelWindows().isEmpty(), "Duplicate service startup forwarded an activation");
+
+  QQuickWindow* window = nullptr;
+  if (QCoreApplication::arguments().contains("--settings-action")) {
+    activate("audio");
+    window = find("HoloNight Settings");
+    require(window != nullptr && window->property("currentPage").toString() == QStringLiteral("audio"),
+            "Cold Settings action did not open the audio page");
+  } else {
+    activate("wallpaper", {QStringLiteral("disconnected-test-output")});
+    window = find("HoloNight Wallpaper");
+    require(window != nullptr, "Cold wallpaper action did not open the picker");
+    const auto* controller = window->property("controller").value<WallpaperController*>();
+    require(controller != nullptr && controller->target() == -1,
+            "Wallpaper action did not pass the connector to the picker");
+  }
+  require(window->isVisible() && QGuiApplication::topLevelWindows().size() == 1,
+          "Cold action did not open exactly one visible window");
+  require(QTest::qWaitForWindowActive(window), "The activated window did not receive keyboard focus");
+  require(window->close(), "Closing the activated window failed");
+  QTextStream(stdout) << "WALLPAPER_ACCEPTANCE_OK\n";
+} catch (const std::exception& exception) {
+  QTextStream(stderr) << exception.what() << '\n';
+  QCoreApplication::exit(1);
 }
 }  // namespace
 int main(int argc, char** argv) {
   SettingsApplication app(argc, argv);
   if (!app.shouldRun()) {
     return app.startupExitCode();
+  }
+  if (QCoreApplication::arguments().contains("--dbus-activated")) {
+    QTimer::singleShot(300, &app, verifyServiceStartup);
+    return QGuiApplication::exec();
   }
   QTimer::singleShot(300, &app, [&app] {
     try {
@@ -116,14 +154,14 @@ int main(int argc, char** argv) {
       require(navigation != nullptr, "Missing shared navigation panel");
       verifyIcon(wallpaper, {}, "gallery");
       verifyIcon(wallpaper, "favorites", "bookmark");
-      verifyIcon(wallpaper, browser->holonightCollection(), "landscape");
+      verifyIcon(wallpaper, WallpaperModel::holonightCollection(), "landscape");
       verifyIcon(wallpaper, legacy, "landscape");
       verifyIcon(wallpaper, other_legacy, "landscape");
       const auto verifyLabel = [wallpaper](const QString& key, const QString& title) {
         const auto* delegate = findItem(wallpaper->contentItem(), QStringLiteral("navDelegate-") + key);
         require(delegate && delegate->property("title").toString() == title, "Incorrect wallpaper collection label");
       };
-      verifyLabel(browser->holonightCollection(), "HoloNight");
+      verifyLabel(WallpaperModel::holonightCollection(), "HoloNight");
       verifyLabel(legacy, "HoloNight (legacy)");
       verifyLabel(other_legacy, "HoloNight (legacy)");
       require(browser->folderKind(legacy) == WallpaperModel::FolderKind::HolonightLegacy,

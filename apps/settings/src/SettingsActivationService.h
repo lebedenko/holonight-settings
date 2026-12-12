@@ -14,6 +14,7 @@ class SettingsActivationService : public QObject {
   Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Application")
 
  public:
+  enum class StartupRequest : std::uint8_t { Settings, Wallpaper, DBusActivated };
   enum class StartupRole : std::uint8_t { Primary, Secondary, Error };
 
   explicit SettingsActivationService(QObject* parent = nullptr);
@@ -25,7 +26,8 @@ class SettingsActivationService : public QObject {
   SettingsActivationService(SettingsActivationService&&) = delete;
   SettingsActivationService& operator=(SettingsActivationService&&) = delete;
 
-  [[nodiscard]] StartupRole arbitrate(const QVariantMap& platform_data, bool wallpaper = false);
+  [[nodiscard]] StartupRole arbitrate(const QVariantMap& platform_data,
+                                      StartupRequest request = StartupRequest::Settings);
   void setWindow(QQuickWindow* window);
   void setWallpaperWindow(QQuickWindow* window);
 

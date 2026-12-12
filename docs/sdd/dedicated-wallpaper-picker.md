@@ -7,9 +7,11 @@ launcher provides **Change Wallpaper**, Appearance provides **Change…**, and t
 shell desktop menu opens the picker for its connector.
 
 D-Bus activation retains `org.holonight.Settings` and the freedesktop Application
-interface. `Activate` opens Settings; existing page actions retain their meaning.
-`ActivateAction("wallpaper", [connector], platformData)` opens or restores the
-picker. Requests queue independently before each window exists. Repeated requests
+interface. The service starts `holonight-settings --dbus-activated` and waits
+for the first request before opening a window. `Activate` opens Settings and page
+actions open Settings on the requested page.
+`ActivateAction("wallpaper", [connector], platformData)` opens or restores only the
+picker, including when the desktop menu starts the process. Requests queue independently before each window exists. Repeated requests
 retain pending selections; closing the last window exits the process.
 
 The browser recursively discovers raster images in standard data locations under

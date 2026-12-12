@@ -63,11 +63,17 @@ IP geolocation credentials.
 
 ## Profile
 
-Open **Profile** to change your display name or avatar. Save each field
-independently. Clearing the display name restores username display where
-applications use it as a fallback. The avatar picker accepts local PNG and
-JPEG files. The username is read-only, and the page is available when
-AccountsService can load your account.
+Open **Profile** to see your display name, read-only username, and avatar.
+Activate the avatar to choose an installed image or use **Open Files…** to
+browse for a local PNG or JPEG. Review the preview and select **Save Avatar**
+to apply it. If the save fails, the preview stays visible so you can retry.
+Select **Display Name** to edit it. Clearing the display name restores username
+display where applications use it as a fallback.
+
+Under **Account**, select **Password** for the signed-in local account.
+Follow the prompts from the system password tool. Your system’s password
+policy determines which passwords it accepts. Profile settings are available
+when AccountsService can load your account.
 
 ## Trash retention
 

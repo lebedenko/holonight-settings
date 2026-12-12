@@ -7,6 +7,7 @@ function(holonight_add_test_exe name)
   target_compile_definitions(${name} PRIVATE TEST_SOURCE_DIR="${CMAKE_SOURCE_DIR}" HOLONIGHT_TESTS)
   gtest_discover_tests(${name}
     DISCOVERY_MODE PRE_TEST
+    TEST_FILTER "-ProfileModelTest.AvatarPickerKeyboardAndCancellation"
     PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML_IMPORT_PATH=${SETTINGS_DEPENDENCY_QML_DIR};QML2_IMPORT_PATH=${SETTINGS_DEPENDENCY_QML_DIR}")
 endfunction()
 
@@ -25,7 +26,10 @@ if(BUILD_APP)
     test_wallpaper.cpp
     test_portal_folder_chooser.cpp
     test_profile_model.cpp
+    test_password_change.cpp
+    ../apps/settings/src/PasswordChangeController.cpp
     ../apps/settings/src/ProfileModel.cpp
+    ../apps/settings/src/ProfileAvatar.cpp
     ../apps/settings/src/PortalFolderChooser.cpp
     ../apps/settings/src/WallpaperController.cpp
     ../apps/settings/src/WallpaperModel.cpp
@@ -43,6 +47,14 @@ if(BUILD_APP)
     ../apps/settings/src/FontListModel.cpp
     ../apps/settings/src/SettingsActivationService.cpp
   )
+  foreach(style IN ITEMS Holonight Fusion)
+    add_test(NAME settings_profile_${style}
+      COMMAND dbus-run-session -- $<TARGET_FILE:test_holonight_settings>
+        --gtest_filter=ProfileModelTest.AvatarPickerKeyboardAndCancellation)
+    set_tests_properties(settings_profile_${style} PROPERTIES
+      ENVIRONMENT "QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=${style};QML_IMPORT_PATH=${SETTINGS_DEPENDENCY_QML_DIR}"
+      TIMEOUT 25)
+  endforeach()
   target_include_directories(test_holonight_settings PRIVATE ${CMAKE_SOURCE_DIR}/apps/settings/src)
   target_link_libraries(test_holonight_settings PRIVATE
     Holonight::Trash HoloNightSystem::Compositor HoloNight::Config HoloNightShellConfig::Config HolonightQt::Appearance HolonightQt::Theme

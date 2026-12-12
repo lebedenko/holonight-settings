@@ -74,7 +74,11 @@ function(add_settings_application target main_source)
           src/SettingsSaveCoordinator.h
           src/SettingsSaveCoordinator.cpp
           src/ProfileModel.h
+          src/ProfileAvatar.h
+          src/ProfileAvatar.cpp
           src/ProfileModel.cpp
+          src/PasswordChangeController.h
+          src/PasswordChangeController.cpp
           src/TrashSettingsModel.h
           src/TrashSettingsModel.cpp
           src/FileRevision.h

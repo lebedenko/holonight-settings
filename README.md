@@ -92,10 +92,17 @@ and display, and press **Apply**. **Apply to all displays** keeps the shell's
 last-image fallback. Closing discards unapplied assignments; added folders and
 favorites persist in `$XDG_CONFIG_HOME/holonight/settings-wallpapers.ini`.
 
-The picker scans images directly inside each configured folder. Add a subfolder
-explicitly to browse its images. **All Wallpapers** combines the images from
-every configured folder and shows each image once. **Favorites** shows the
-starred images from that library, and they remain visible in **All Wallpapers**.
+The **HoloNight** entry combines images from `/usr/share/backgrounds/holonight/`
+and `/usr/local/share/backgrounds/holonight/`. The umbrella installer places
+the collection in the first directory. Administrators can add images to the second.
+The picker scans both directory trees and updates while open. The entry remains
+visible when both directories are missing or empty.
+
+Existing XDG data directories under `wallpapers/holonight` appear individually
+as **HoloNight (legacy)**. These entries, **Pictures**, and folders you add scan
+only the top level. Add a subfolder explicitly to browse its images.
+**All Wallpapers** combines every source and shows each canonical image path
+once. **Favorites** shows the starred images from that library.
 
 See [the feature record](docs/sdd/dedicated-wallpaper-picker.md) for activation,
 conflict resolution, and display assignment behavior.

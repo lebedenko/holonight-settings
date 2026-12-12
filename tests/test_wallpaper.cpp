@@ -133,7 +133,7 @@ TEST(WallpaperModelTest, BrowsesConfiguredRootsAndPersistsFavorites) {
   };
   const QStringList library{child_image, parent_image};
   {
-    WallpaperModel model(nullptr, settings);
+    WallpaperModel model(nullptr, settings, {});
     WallpaperFilter proxy(&model);
     model.addFolder(QUrl::fromLocalFile(folder.path()));
     QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 5000);
@@ -160,7 +160,7 @@ TEST(WallpaperModelTest, BrowsesConfiguredRootsAndPersistsFavorites) {
     model.toggleFavorite(parent_image);
   }
 
-  WallpaperModel restored(nullptr, settings);
+  WallpaperModel restored(nullptr, settings, {});
   restored.refresh();
   QTRY_VERIFY_WITH_TIMEOUT(!restored.loading(), 5000);
   WallpaperFilter proxy(&restored);
@@ -171,7 +171,7 @@ TEST(WallpaperModelTest, BrowsesConfiguredRootsAndPersistsFavorites) {
 TEST(WallpaperModelTest, RefreshInvalidatesThumbnailAndRemovesDeletedImages) {
   QTemporaryDir folder;
   const auto path = image(folder.path(), "wall.png");
-  WallpaperModel model(nullptr, folder.filePath("picker.ini"));
+  WallpaperModel model(nullptr, folder.filePath("picker.ini"), {});
   WallpaperFilter proxy(&model);
   proxy.setCollection(folder.path());
   model.addFolder(QUrl::fromLocalFile(folder.path()));
@@ -194,7 +194,7 @@ TEST(WallpaperModelTest, LatestRefreshDiscardsOlderScansAndSkipsDirectorySymlink
   image(folder.filePath("source"), "one.png");
   image(folder.filePath("outside"), "excluded.png");
   ASSERT_TRUE(QFile::link(folder.filePath("outside"), folder.filePath("source/link")));
-  WallpaperModel model(nullptr, folder.filePath("picker.ini"));
+  WallpaperModel model(nullptr, folder.filePath("picker.ini"), {});
   QSignalSpy resets(&model, &QAbstractItemModel::modelReset);
   model.addFolder(QUrl::fromLocalFile(folder.filePath("source")));
   model.refresh();
@@ -203,6 +203,57 @@ TEST(WallpaperModelTest, LatestRefreshDiscardsOlderScansAndSkipsDirectorySymlink
   ASSERT_EQ(resets.count(), 1);
   ASSERT_EQ(model.rowCount(), 1);
   EXPECT_EQ(model.data(model.index(0), WallpaperModel::Title).toString(), QStringLiteral("one"));
+}
+
+TEST(WallpaperModelTest, MergesSystemRootsAndWatchesNestedChanges) {
+  QTemporaryDir folder;
+  const auto system = folder.filePath("usr/share/backgrounds/holonight");
+  const auto local = folder.filePath("usr/local/share/backgrounds/holonight");
+  WallpaperModel model(nullptr, folder.filePath("picker.ini"), {system, local});
+  WallpaperFilter collection(&model);
+  collection.setCollection(model.holonightCollection());
+  model.refresh();
+  QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 5000);
+  EXPECT_TRUE(model.error().isEmpty());
+  EXPECT_EQ(collection.rowCount(), 0);
+
+  const auto nested = system + "/abstract";
+  const auto local_nested = local + "/abstract/deep";
+  ASSERT_TRUE(QDir().mkpath(nested));
+  ASSERT_TRUE(QDir().mkpath(local_nested));
+  const auto system_image = image(nested, "same.png");
+  const auto local_image = image(local_nested, "same.png");
+  const auto outside = folder.filePath("outside");
+  ASSERT_TRUE(QDir().mkpath(outside));
+  image(outside, "excluded.png");
+  ASSERT_TRUE(QFile::link(outside, nested + "/linked-directory"));
+  QTRY_COMPARE_WITH_TIMEOUT(collection.rowCount(), 2, 5000);
+
+  auto pathAt = [](const WallpaperFilter& proxy, int row) {
+    return proxy.data(proxy.index(row, 0), WallpaperModel::Path).toString();
+  };
+  EXPECT_EQ(pathAt(collection, 0), local_image);
+  EXPECT_EQ(pathAt(collection, 1), system_image);
+  model.addFolder(QUrl::fromLocalFile(local_nested));
+  QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 5000);
+  WallpaperFilter all(&model);
+  EXPECT_EQ(all.rowCount(), 2);
+  WallpaperFilter ordinary(&model);
+  ordinary.setCollection(local_nested);
+  ASSERT_EQ(ordinary.rowCount(), 1);
+  EXPECT_EQ(pathAt(ordinary, 0), local_image);
+
+  ASSERT_TRUE(QDir().mkpath(local_nested + "/new"));
+  const auto new_image = image(local_nested + "/new", "new.png");
+  QTRY_COMPARE_WITH_TIMEOUT(collection.rowCount(), 3, 5000);
+  EXPECT_EQ(ordinary.rowCount(), 1);
+  image(local_nested + "/new", "another.png");
+  QTRY_COMPARE_WITH_TIMEOUT(collection.rowCount(), 4, 5000);
+  ASSERT_TRUE(QFile::remove(new_image));
+  QTRY_COMPARE_WITH_TIMEOUT(collection.rowCount(), 3, 5000);
+  ASSERT_TRUE(QDir(local).removeRecursively());
+  QTRY_COMPARE_WITH_TIMEOUT(collection.rowCount(), 1, 5000);
+  EXPECT_EQ(pathAt(collection, 0), system_image);
 }
 
 TEST(WallpaperControllerTest, TargetMustBeReselectedAfterItBecomesUnavailable) {

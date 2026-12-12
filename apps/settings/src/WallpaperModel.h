@@ -18,6 +18,7 @@ class WallpaperModel : public QAbstractListModel {
   Q_OBJECT
   QML_ELEMENT
   QML_UNCREATABLE("Owned by the application")
+  Q_PROPERTY(QString holonightCollection READ holonightCollection CONSTANT)
   Q_PROPERTY(QStringList folders READ folders NOTIFY stateChanged)
   Q_PROPERTY(bool loading READ loading NOTIFY stateChanged)
   Q_PROPERTY(QString error READ error NOTIFY stateChanged)
@@ -32,7 +33,7 @@ class WallpaperModel : public QAbstractListModel {
     Thumbnail,
     Roots,
   };
-  enum class FolderKind : std::uint8_t { User, Holonight, Pictures };
+  enum class FolderKind : std::uint8_t { User, HolonightLegacy, Pictures };
   Q_ENUM(FolderKind)
 
   struct Entry {
@@ -43,11 +44,13 @@ class WallpaperModel : public QAbstractListModel {
     QSet<QString> roots;
   };
   explicit WallpaperModel(QObject* parent = nullptr, const QString& settingsPath = {});
+  WallpaperModel(QObject* parent, const QString& settingsPath, QStringList collectionRoots);
   ~WallpaperModel() override;
   Q_DISABLE_COPY_MOVE(WallpaperModel)
   [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
   [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
   [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
+  [[nodiscard]] static QString holonightCollection() { return QStringLiteral("holonight"); }
   [[nodiscard]] QStringList folders() const { return folders_; }
   [[nodiscard]] bool loading() const { return loading_; }
   [[nodiscard]] QString error() const { return error_; }
@@ -67,6 +70,7 @@ class WallpaperModel : public QAbstractListModel {
   QThreadPool pool_;
   QList<Entry> entries_;
   QStringList folders_;
+  const QStringList collection_roots_;
   QHash<QString, FolderKind> built_in_folders_;
   QStringList user_folders_;
   QStringList favorites_;

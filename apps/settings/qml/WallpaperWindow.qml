@@ -55,11 +55,11 @@ HnApplicationWindow {
 
                 function folderPage(folder: string): var {
                     const kind = root.browser.folderKind(folder);
-                    const holonight = kind === WallpaperModel.Holonight;
+                    const holonight = kind === WallpaperModel.HolonightLegacy;
                     const pictures = kind === WallpaperModel.Pictures;
                     return {
                         key: folder,
-                        label: holonight ? qsTr("HoloNight") : folder.split("/").pop(),
+                        label: holonight ? qsTr("HoloNight (legacy)") : folder.split("/").pop(),
                         iconSource: navigation.iconSource(holonight ? "landscape" : pictures ? "pictures" : "folder")
                     };
                 }
@@ -74,6 +74,11 @@ HnApplicationWindow {
                         key: "favorites",
                         label: qsTr("Favorites"),
                         iconSource: navigation.iconSource("bookmark")
+                    },
+                    {
+                        key: root.browser.holonightCollection,
+                        label: qsTr("HoloNight"),
+                        iconSource: navigation.iconSource("landscape")
                     },
                     ...root.browser.folders.map(folder => navigation.folderPage(folder)),
                     {
@@ -163,7 +168,7 @@ HnApplicationWindow {
                 HnEmptyState {
                     anchors.centerIn: parent
                     visible: grid.count === 0 && !root.browser.loading
-                    titleText: root.wallpapers.collection === "favorites" ? qsTr("No favorites yet") : qsTr("No wallpapers found. Add a folder to begin.")
+                    titleText: root.wallpapers.collection === "favorites" ? qsTr("No favorites yet") : root.wallpapers.collection === root.browser.holonightCollection ? qsTr("No HoloNight wallpapers found.") : qsTr("No wallpapers found. Add a folder to begin.")
                     width: parent.width
                 }
             }

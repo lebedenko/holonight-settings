@@ -89,6 +89,8 @@ int main(int argc, char** argv) {
       auto* controller = wallpaper->property("controller").value<WallpaperController*>();
       auto* browser = wallpaper->property("browser").value<WallpaperModel*>();
       require(controller && browser, "Missing picker models");
+      const auto legacy = QDir(qEnvironmentVariable("XDG_DATA_HOME")).absoluteFilePath("wallpapers/holonight");
+      const auto other_legacy = QDir(qEnvironmentVariable("XDG_DATA_DIRS")).absoluteFilePath("wallpapers/holonight");
       QTemporaryDir images;
       QImage image(640, 360, QImage::Format_RGB32);
       image.fill(Qt::darkCyan);
@@ -97,6 +99,12 @@ int main(int argc, char** argv) {
       require(QDir().mkpath(added_pictures) && QDir().mkpath(added_holonight), "Cannot create folder fixtures");
       const auto path = added_pictures + QStringLiteral("/wallpaper ?#.png");
       require(image.save(path), "Cannot save fixture");
+      require(QDir().mkpath(legacy + "/nested"), "Cannot create nested legacy fixture");
+      const auto legacy_image = legacy + "/legacy.png";
+      const auto other_image = other_legacy + "/other.png";
+      const auto excluded = legacy + "/nested/excluded.png";
+      require(image.save(legacy_image) && image.save(other_image) && image.save(excluded),
+              "Cannot save legacy fixtures");
       auto* chooser = wallpaper->findChild<PortalFolderChooser*>(QStringLiteral("wallpaperFolderChooser"));
       require(chooser != nullptr, "Missing portal folder chooser");
       chooser->folderSelected(QUrl::fromLocalFile(added_pictures));
@@ -108,8 +116,32 @@ int main(int argc, char** argv) {
       require(navigation != nullptr, "Missing shared navigation panel");
       verifyIcon(wallpaper, {}, "gallery");
       verifyIcon(wallpaper, "favorites", "bookmark");
-      verifyIcon(wallpaper, QDir(qEnvironmentVariable("XDG_DATA_HOME")).absoluteFilePath("wallpapers/holonight"),
-                 "landscape");
+      verifyIcon(wallpaper, browser->holonightCollection(), "landscape");
+      verifyIcon(wallpaper, legacy, "landscape");
+      verifyIcon(wallpaper, other_legacy, "landscape");
+      const auto verifyLabel = [wallpaper](const QString& key, const QString& title) {
+        const auto* delegate = findItem(wallpaper->contentItem(), QStringLiteral("navDelegate-") + key);
+        require(delegate && delegate->property("title").toString() == title, "Incorrect wallpaper collection label");
+      };
+      verifyLabel(browser->holonightCollection(), "HoloNight");
+      verifyLabel(legacy, "HoloNight (legacy)");
+      verifyLabel(other_legacy, "HoloNight (legacy)");
+      require(browser->folderKind(legacy) == WallpaperModel::FolderKind::HolonightLegacy,
+              "XDG source was not classified as legacy");
+      const auto paths = [&] {
+        QStringList result;
+        for (int row = 0; row < filter->rowCount(); ++row) {
+          result << filter->data(filter->index(row, 0), WallpaperModel::Path).toString();
+        }
+        return result;
+      };
+      const auto all = paths();
+      require(all.contains(legacy_image) && all.contains(other_image) && !all.contains(excluded),
+              "All Wallpapers did not include exactly the top-level legacy images");
+      filter->setCollection(legacy);
+      require(paths() == QStringList{legacy_image}, "Legacy entry did not isolate its top-level images");
+      filter->setCollection(other_legacy);
+      require(paths() == QStringList{other_image}, "Second legacy entry did not isolate its images");
       verifyIcon(wallpaper, QStandardPaths::writableLocation(QStandardPaths::PicturesLocation), "pictures");
       verifyIcon(wallpaper, added_pictures, "folder");
       verifyIcon(wallpaper, added_holonight, "folder");

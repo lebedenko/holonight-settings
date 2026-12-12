@@ -25,29 +25,40 @@ struct ScanResult {
   QStringList watched;
   QStringList errors;
 };
-void scanFolder(const QString& folder, ScanResult& result, QHash<QString, qsizetype>& indices) {
+void scanFolder(const QString& folder, const QString& collection, bool recursive, ScanResult& result,
+                QHash<QString, qsizetype>& indices) {
   auto& entries = result.entries;
   auto& watched = result.watched;
-  auto& errors = result.errors;
-  if (!QFileInfo(folder).isReadable() || !QFileInfo(folder).isDir()) {
-    errors << WallpaperModel::tr("Cannot read folder: %1").arg(folder);
-    auto parent = QFileInfo(folder).dir();
-    while (!parent.exists() && parent.cdUp()) {
+  const QFileInfo root(folder);
+  if (!root.isReadable() || !root.isDir()) {
+    if (!recursive || root.exists()) {
+      result.errors << WallpaperModel::tr("Cannot read folder: %1").arg(folder);
     }
-    watched << parent.absolutePath();
+    auto parent = root.absolutePath();
+    while (!QFileInfo(parent).isDir()) {
+      parent = QFileInfo(parent).absolutePath();
+    }
+    watched << parent;
     return;
   }
   watched << folder;
-  QDirIterator iterator(folder, QDir::Files);
+  const auto filters = recursive ? QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot : QDir::Filters(QDir::Files);
+  QDirIterator iterator(folder, filters, recursive ? QDirIterator::Subdirectories : QDirIterator::NoIteratorFlags);
   while (iterator.hasNext()) {
     iterator.next();
     const QFileInfo file = iterator.fileInfo();
+    if (file.isDir()) {
+      if (!file.isSymLink()) {
+        watched << file.absoluteFilePath();
+      }
+      continue;
+    }
     const auto path = file.canonicalFilePath();
     if (path.isEmpty()) {
       continue;
     }
     if (const auto existing = indices.constFind(path); existing != indices.cend()) {
-      entries[*existing].roots.insert(folder);
+      entries[*existing].roots.insert(collection);
       continue;
     }
     QImageReader reader(path);
@@ -60,7 +71,7 @@ void scanFolder(const QString& folder, ScanResult& result, QHash<QString, qsizet
         .size = reader.size(),
         .bytes = file.size(),
         .modified = file.lastModified().toMSecsSinceEpoch(),
-        .roots = {folder},
+        .roots = {collection},
     };
     watched << path;
   }
@@ -110,11 +121,16 @@ class ThumbnailResponse : public QQuickImageResponse {
 };
 }  // namespace
 WallpaperModel::WallpaperModel(QObject* parent, const QString& settingsPath)
+    : WallpaperModel(parent, settingsPath,
+                     {QStringLiteral("/usr/share/backgrounds/holonight"),
+                      QStringLiteral("/usr/local/share/backgrounds/holonight")}) {}
+WallpaperModel::WallpaperModel(QObject* parent, const QString& settingsPath, QStringList collectionRoots)
     : QAbstractListModel(parent),
       settings_(settingsPath.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) +
                                              QStringLiteral("/holonight/settings-wallpapers.ini")
                                        : settingsPath,
-                QSettings::IniFormat) {
+                QSettings::IniFormat),
+      collection_roots_(std::move(collectionRoots)) {
   user_folders_ = settings_.value("folders").toStringList();
   favorites_ = settings_.value("favorites").toStringList();
   if (settingsPath.isEmpty()) {
@@ -122,7 +138,7 @@ WallpaperModel::WallpaperModel(QObject* parent, const QString& settingsPath)
       const auto path = canonical(location + QStringLiteral("/wallpapers/holonight"));
       if (!path.isEmpty()) {
         folders_ << path;
-        built_in_folders_.insert(path, FolderKind::Holonight);
+        built_in_folders_.insert(path, FolderKind::HolonightLegacy);
       }
     }
     const auto pictures = canonical(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation));
@@ -242,8 +258,12 @@ void WallpaperModel::refresh() {
     ScanResult result;
     QHash<QString, qsizetype> indices;
     for (const auto& folder : folders) {
-      scanFolder(folder, result, indices);
+      scanFolder(folder, folder, false, result, indices);
     }
+    for (const auto& folder : collection_roots_) {
+      scanFolder(folder, holonightCollection(), true, result, indices);
+    }
+    result.watched.removeDuplicates();
     auto& entries = result.entries;
     std::ranges::sort(entries, [](const Entry& left, const Entry& right) {
       const auto left_name = QFileInfo(left.path).fileName();

@@ -126,6 +126,7 @@ Item {
 
         HnHeaderBar {
             objectName: "settingsContentHeader"
+            visible: root.displayedPage !== "bluetooth"
             Layout.fillWidth: true
             content: HnPanelHeader {
                 objectName: "settingsContentHeaderTitle"

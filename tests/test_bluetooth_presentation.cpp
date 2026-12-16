@@ -185,3 +185,118 @@ TEST(BluetoothPresentation, CancelingIncomingKeyboardDisplayCancelsBlueZPairing)
   EXPECT_EQ(backend.calls.last().operation, BluetoothOperation::CancelPairing);
   EXPECT_TRUE(adapter.interaction().isEmpty());
 }
+
+TEST(BluetoothSettingsUi, SelectionTracksIdentityAndFallsBackToSavedDevices) {
+  qmlRegisterUncreatableType<BluetoothControllerQml>("HolonightSettings", 1, 0, "BluetoothController", "Test-owned");
+  BluetoothFake backend;
+  backend.devices = {
+      {
+          .id = "keyboard",
+          .adapterId = "on",
+          .alias = "Keychron K8 Pro",
+          .icon = "input-keyboard",
+          .paired = true,
+          .battery = 81,
+      },
+      {
+          .id = "headset",
+          .adapterId = "on",
+          .address = "AC:12:34:56:78:9A",
+          .addressType = "public",
+          .alias = "Sony WH-1000XM5",
+          .icon = "audio-headphones",
+          .paired = true,
+          .trusted = true,
+          .connected = true,
+          .battery = 72,
+          .uuids = {"0000110b-0000-1000-8000-00805f9b34fb"},
+      },
+      {.id = "mouse", .adapterId = "on", .alias = "MX Master 3S", .icon = "input-mouse", .paired = true},
+      {.id = "pad", .adapterId = "on", .alias = "8BitDo Pro 2", .icon = "input-gaming", .paired = true},
+      {.id = "phone", .adapterId = "on", .alias = "Andrii's Phone", .icon = "phone", .paired = true},
+      {.id = "buds", .adapterId = "on", .alias = "Pixel Buds", .icon = "audio-headset", .rssi = -61},
+      {.id = "tablet", .adapterId = "on", .alias = "Galaxy Tab S9", .icon = "tablet", .rssi = -72},
+      {.id = "other", .adapterId = "on", .alias = "Unknown Device"},
+  };
+  BluetoothControllerQml adapter(&backend, nullptr);
+  QQmlEngine engine;
+  QQmlComponent component(&engine,
+                          QUrl::fromLocalFile(QStringLiteral(TEST_SOURCE_DIR "/apps/settings/qml/BluetoothPage.qml")));
+  ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+  QQuickWindow window;
+  std::unique_ptr<QObject> page(
+      component.createWithInitialProperties({{"bluetoothController", QVariant::fromValue(&adapter)}}));
+  auto* item = qobject_cast<QQuickItem*>(page.get());
+  ASSERT_NE(item, nullptr);
+  item->setParentItem(window.contentItem());
+  window.resize(956, 800);
+  item->setSize(window.size());
+  window.show();
+  ASSERT_TRUE(QTest::qWaitForWindowExposed(&window));
+  const auto selection = [&] { return item->property("selectedDeviceId").toString(); };
+  EXPECT_EQ(selection(), "headset");
+  const auto control = [&](const char* name) { return item->findChild<QQuickItem*>(name); };
+  const auto verify_layout = [&] {
+    auto* power = control("bluetoothPower");
+    ASSERT_NE(power, nullptr);
+    ASSERT_TRUE(QTest::qWaitFor([&] {
+      const auto bounds = power->mapRectToScene(power->boundingRect());
+      return !bounds.isEmpty() && item->boundingRect().contains(bounds);
+    }));
+  };
+  verify_layout();
+  window.resize(1248, 1024);
+  item->setSize(window.size());
+  verify_layout();
+  const auto perform = [&](const char* name, const char* signal, BluetoothOperation operation) {
+    const auto count = backend.calls.size();
+    ASSERT_TRUE(QMetaObject::invokeMethod(item->findChild<QObject*>(name), signal));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return backend.calls.size() == count + 1; }));
+    EXPECT_EQ(backend.calls.last().targetId, "headset");
+    EXPECT_EQ(backend.calls.last().operation, operation);
+    backend.complete();
+  };
+  perform("bluetoothDeviceAction", "clicked", BluetoothOperation::Disconnect);
+  ASSERT_TRUE(QMetaObject::invokeMethod(control("bluetoothEditName"), "clicked"));
+  control("bluetoothName")->setProperty("text", "Headphones");
+  perform("bluetoothRename", "clicked", BluetoothOperation::DeviceAlias);
+  perform("bluetoothTrust", "toggled", BluetoothOperation::Trust);
+  perform("bluetoothBlock", "toggled", BluetoothOperation::Block);
+  auto* tabs = item->findChild<QObject*>("bluetoothTabs");
+  ASSERT_NE(tabs, nullptr);
+  tabs->setProperty("currentIndex", 1);
+  backend.devices[1].connected = false;
+  backend.devices[0].connected = true;
+  backend.devices[1].alias = QString(160, 'A');
+  backend.publish();
+  EXPECT_EQ(selection(), "headset");
+  EXPECT_EQ(tabs->property("currentIndex").toInt(), 1);
+  window.resize(956, 480);
+  item->setSize(window.size());
+  verify_layout();
+  tabs->setProperty("currentIndex", 2);
+  perform("bluetoothDeviceAction", "clicked", BluetoothOperation::Connect);
+  const auto before = backend.calls.size();
+  ASSERT_TRUE(QMetaObject::invokeMethod(control("bluetoothForget"), "clicked"));
+  EXPECT_EQ(backend.calls.size(), before);
+  perform("bluetoothForgetDialog", "accept", BluetoothOperation::Forget);
+  backend.devices.removeAt(1);
+  backend.publish();
+  EXPECT_EQ(selection(), "keyboard");
+  EXPECT_EQ(tabs->property("currentIndex").toInt(), 0);
+  adapter.selectAdapter("off");
+  EXPECT_FALSE(control("bluetoothAdd")->isEnabled());
+  EXPECT_TRUE(selection().isEmpty());
+  adapter.selectAdapter("on");
+  ASSERT_TRUE(QMetaObject::invokeMethod(control("bluetoothAdd"), "clicked"));
+  EXPECT_TRUE(control("bluetoothScan")->hasActiveFocus());
+  backend.devices.clear();
+  backend.publish();
+  EXPECT_TRUE(selection().isEmpty());
+  backend.adapters.clear();
+  backend.publish();
+  EXPECT_EQ(item->findChild<QObject*>("bluetoothFeedback")->property("text").toString(), "No Bluetooth adapter");
+  emit backend.snapshotChanged({}, {}, false);
+  EXPECT_EQ(item->findChild<QObject*>("bluetoothFeedback")->property("text").toString(),
+            "Bluetooth service unavailable");
+}

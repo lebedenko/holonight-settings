@@ -125,10 +125,32 @@ All sessions share the existing configuration file and schema. Hidden settings r
 their saved values and are preserved when saving other settings. Temporary compositor
 IPC failures do not change which controls are available.
 
-Bluetooth is an immediately applied device-management page, independent of Save.
-It uses BlueZ through installed `HoloNightSystem::Bluetooth`, works without shell,
+## Finding a page
+
+Type part of a page name in **Search settings**. Use the up and down arrows to
+choose a match, Enter to open it and Escape to clear the filter. Filtering leaves
+the current page open.
+
+## Bluetooth
+
+Bluetooth changes take effect immediately. The footer remains available on this
+page while other settings have pending edits, a save in progress or conflicts.
+
+Choose an adapter if more than one is available. Use the gear beside the power
+switch to rename the computer or make it visible for three minutes. **Add Device**
+starts discovery and takes you to **Available Devices**. Put the device in
+pairing mode, choose **Pair** and follow any prompts. After successful pairing,
+Settings tries to trust and connect the device. You can stop scanning at any time.
+
+**My Devices** shows connected devices first. Select a device to connect or
+disconnect it, edit or reset its name with the pencil, change trust or blocking,
+or confirm removal with **Forget Device**. **General** shows the type and address,
+**Services** lists reported services and **Advanced** shows technical details
+including UUIDs and signal strength.
+
+Settings uses BlueZ through installed `HoloNightSystem::Bluetooth`, works without shell,
 and owns its pairing dialog. Scanning stops when the page/window is hidden, and
-leaving cancels pairing. Visibility expires after three minutes. The application
+leaving cancels pairing. The application
 never powers adapters at startup or changes rfkill, host services, or Blueman.
 
 ## Navigation style

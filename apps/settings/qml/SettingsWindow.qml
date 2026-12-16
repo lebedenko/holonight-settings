@@ -49,60 +49,64 @@ HnApplicationWindow {
         }
     }
 
-    ColumnLayout {
+    color: HoloniightPalette.surface
+
+    RowLayout {
         anchors.fill: parent
-        spacing: 8
+        spacing: 0
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.leftMargin: 8
-            Layout.topMargin: 8
-            Layout.rightMargin: 8
-            spacing: 8
+        HnSurfaceFrame {
+            id: navFrame
 
-            HnSurfaceFrame {
-                id: navFrame
-
-                objectName: "settingsNavFrame"
-                surfaceRole: HnSurfaceRole.Panel
-                chamferedCornersOverride: HnCornerMask.TopRight | HnCornerMask.BottomRight
-                fillColor: HoloniightPalette.surfaceRaised
-                borderColor: HoloniightPalette.borderPassive
-                Layout.minimumWidth: 280
-                Layout.preferredWidth: Math.max(Layout.minimumWidth, navPanel.minimumContentWidth)
-                Layout.fillWidth: false
-                Layout.fillHeight: true
-
-                NavPanel {
-                    id: navPanel
-
-                    objectName: "settingsNavPanel"
-                    anchors.fill: parent
-                    profileAvailable: profile.available
-                    currentPage: root.currentPage
-                    onPageRequested: (key) => {
-                        if (key === root.currentPage)
-                            return ;
-
-                        root.currentPage = key;
-                    }
-                }
-
+            objectName: "settingsNavFrame"
+            surfaceRole: HnSurfaceRole.Panel
+            radiusOverride: 0
+            chamferOverride: 0
+            borderWidth: 0
+            fillColor: HoloniightPalette.surfaceRaised
+            Rectangle {
+                anchors.right: parent.right
+                height: parent.height
+                width: 1
+                color: HoloniightPalette.borderPassive
             }
 
-            HnSurfaceFrame {
-                id: contentFrame
+            Layout.minimumWidth: 280
+            Layout.preferredWidth: Math.max(288, navPanel.minimumContentWidth)
+            Layout.fillWidth: false
+            Layout.fillHeight: true
 
-                surfaceRole: HnSurfaceRole.Window
-                fillColor: HoloniightPalette.surface
-                borderColor: HoloniightPalette.borderPassive
+            NavPanel {
+                id: navPanel
+
+                objectName: "settingsNavPanel"
+                anchors.fill: parent
+                searchEnabled: true
+                profileAvailable: profile.available
+                currentPage: root.currentPage
+                onPageRequested: (key) => {
+                    if (key === root.currentPage)
+                        return ;
+
+                    root.currentPage = key;
+                }
+            }
+
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+
+            RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                spacing: 0
 
                 ContentStack {
-                    anchors.fill: parent
-                    anchors.margins: contentFrame.normalizedBorderWidth
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
                     appearanceModel: root.appearanceModel
                     wallpaperController: root.wallpaperController
                     sessionContext: root.sessionContext
@@ -116,36 +120,38 @@ HnApplicationWindow {
                     currentPageTitle: navPanel.currentPageTitle
                 }
 
-            }
+                HnSurfaceFrame {
+                    id: previewFrame
+                    objectName: "settingsPreviewFrame"
+                    visible: root.currentPage !== "bluetooth"
 
-            HnSurfaceFrame {
-                id: previewFrame
-                objectName: "settingsPreviewFrame"
-                visible: root.currentPage !== "bluetooth"
+                    surfaceRole: HnSurfaceRole.Panel
+                    chamferedCornersOverride: HnCornerMask.TopLeft | HnCornerMask.BottomLeft
+                    fillColor: HoloniightPalette.surfaceRaised
+                    borderColor: HoloniightPalette.borderPassive
+                    Layout.preferredWidth: 320
+                    Layout.fillWidth: false
+                    Layout.fillHeight: true
 
-                surfaceRole: HnSurfaceRole.Panel
-                chamferedCornersOverride: HnCornerMask.TopLeft | HnCornerMask.BottomLeft
-                fillColor: HoloniightPalette.surfaceRaised
-                borderColor: HoloniightPalette.borderPassive
-                Layout.preferredWidth: 320
-                Layout.fillWidth: false
-                Layout.fillHeight: true
+                    PreviewPanel {
+                        anchors.fill: parent
+                    }
 
-                PreviewPanel {
-                    anchors.fill: parent
                 }
 
             }
 
-        }
+            FooterBar {
+                objectName: "settingsFooter"
+                visible: root.currentPage !== "bluetooth" || root.saveCoordinator.isDirty
+                         || root.saveCoordinator.isBusy || root.saveCoordinator.conflicts.length > 0
+                saveCoordinator: root.saveCoordinator
+                shellStatus: root.shellStatus
+                appVersion: root.appVersion
+                Layout.fillWidth: true
+            }
 
-        FooterBar {
-            saveCoordinator: root.saveCoordinator
-            shellStatus: root.shellStatus
-            appVersion: root.appVersion
-            Layout.fillWidth: true
         }
 
     }
-
 }

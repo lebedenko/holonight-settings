@@ -176,4 +176,7 @@ target_link_libraries(test_bluetooth_presentation PRIVATE HoloNightSystem::Bluet
 target_compile_definitions(test_bluetooth_presentation PRIVATE TEST_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 add_test(NAME bluetooth_presentation COMMAND test_bluetooth_presentation)
 set_tests_properties(bluetooth_presentation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Holonight;QML_IMPORT_PATH=${SETTINGS_DEPENDENCY_QML_DIR}")
+file(GLOB bluetooth_icons CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/assets/settings-navigation/*.svg")
+qt6_add_resources(test_bluetooth_presentation "bluetooth_icons"
+    PREFIX "/HolonightSettings" BASE "${PROJECT_SOURCE_DIR}/assets" FILES ${bluetooth_icons})
 endif()

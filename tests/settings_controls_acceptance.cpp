@@ -228,6 +228,31 @@ void verify(QQuickWindow* window) {
     return objectProperty(stack, "currentItem");
   };
 
+  auto* search = qobject_cast<QQuickItem*>(named(window, "settingsSearch"));
+  auto* nav_list = named(window, "navPageList");
+  auto* footer = named(window, "settingsFooter");
+  search->forceActiveFocus();
+  set(search, "text", QStringLiteral("missing page"));
+  require(nav_list->property("count").toInt() == 0, "Empty search");
+  set(search, "text", QStringLiteral("BLUe"));
+  require(nav_list->property("count").toInt() == 1 && window->property("currentPage") == "appearance",
+          "Filtering changed the active page");
+  QTest::keyClick(window, Qt::Key_Return);
+  require(window->property("currentPage") == "bluetooth", "Search activation");
+  page("bluetooth");
+  require(!footer->property("visible").toBool(), "Clean Bluetooth footer");
+  require(!named(window, "settingsContentHeader")->property("visible").toBool(), "Duplicate Bluetooth header");
+  require(QMetaObject::invokeMethod(window, "requestPage", Q_ARG(QString, QStringLiteral("appearance"))),
+          "External activation");
+  require(window->property("currentPage") == "appearance", "Filter blocked external activation");
+  page("appearance");
+  search->forceActiveFocus();
+  set(search, "text", QStringLiteral("a"));
+  QTest::keyClick(window, Qt::Key_Down);
+  require(nav_list->property("currentIndex").toInt() == 1, "Search cursor");
+  QTest::keyClick(window, Qt::Key_Escape);
+  require(nav_list->property("count").toInt() == pages.size(), "Escape did not restore navigation");
+
   page("trash");
   auto* retention = named(window, "trashRetentionEnabled");
   auto* days = named(window, "trashRetentionDays");
@@ -405,6 +430,8 @@ void verify(QQuickWindow* window) {
           "Audio endpoint must be unavailable");
   page("about");
 
+  page("bluetooth");
+  require(footer->property("visible").toBool(), "Pending changes unavailable on Bluetooth");
   // Force a revision conflict before validation or adapter invocation. Only the
   // disposable appearance file is touched; no save reaches the native adapter.
   QFile appearance_file(qEnvironmentVariable("HOLONIGHT_APPEARANCE_FILE"));

@@ -14,6 +14,11 @@ set(SETTINGS_QML_FILES
     qml/WeatherPage.qml
     qml/IntegrationsPage.qml
     qml/BluetoothPage.qml
+    qml/BluetoothAdapterCard.qml
+    qml/BluetoothDeviceIcon.qml
+    qml/BluetoothDeviceList.qml
+    qml/BluetoothDeviceDetails.qml
+    qml/BluetoothStatus.qml
     qml/BluetoothPairing.qml
     qml/AudioPage.qml
     qml/TrashPage.qml

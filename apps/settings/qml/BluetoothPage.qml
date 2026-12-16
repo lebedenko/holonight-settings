@@ -2,215 +2,146 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import Holonight.Core
+import Holonight.Controls
 import HolonightSettings
 
 Item {
     id: root
     required property BluetoothController bluetoothController
     property string selectedDeviceId: ""
-    readonly property var selected: bluetoothController.devices.find(device => device.id === root.selectedDeviceId) || ({})
+    readonly property var devices: bluetoothController.devices
+    readonly property var selected: devices.find(device => device.id === root.selectedDeviceId) || ({})
+    readonly property real listWidth: (layout.width - 22) * 0.45
+
+    function reconcileSelection() {
+        if (!devices.some(device => device.id === root.selectedDeviceId))
+            selectedDeviceId = devices.find(device => device.connected || device.paired)?.id || ""
+    }
+    Component.onCompleted: reconcileSelection()
+    onDevicesChanged: reconcileSelection()
 
     ColumnLayout {
+        id: layout
         anchors.fill: parent
         anchors.margins: 24
-        spacing: 12
-        RowLayout {
-            Layout.fillWidth: true
-            Controls.Switch {
-                objectName: "bluetoothPower"
-                text: qsTr("Bluetooth")
-                enabled: root.bluetoothController.adapters.length > 0 && !root.bluetoothController.selectedAdapter.busy
-                checked: root.bluetoothController.selectedAdapter.powered || false
-                onToggled: root.bluetoothController.power(checked)
-            }
-            Controls.ComboBox {
-                objectName: "bluetoothAdapterSelector"
-                visible: root.bluetoothController.adapters.length > 1
-                model: root.bluetoothController.adapters
-                textRole: "alias"
-                valueRole: "id"
-                currentIndex: indexOfValue(root.bluetoothController.selectedId)
-                onActivated: root.bluetoothController.selectAdapter(currentValue)
-            }
-            Controls.Button {
-                text: root.bluetoothController.scanning ? qsTr("Stop scan") : qsTr("Start scan")
-                enabled: root.bluetoothController.selectedAdapter.powered || false
-                onClicked: root.bluetoothController.scan(!root.bluetoothController.scanning)
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            enabled: root.bluetoothController.adapters.length > 0 && !root.bluetoothController.selectedAdapter.busy
-            HnLabel {
-                rawText: qsTr("Computer name")
-            }
-            Controls.TextField {
-                Layout.fillWidth: true
-                text: root.bluetoothController.selectedAdapter.alias || ""
-                onEditingFinished: root.bluetoothController.renameAdapter(text)
-            }
-            Controls.Switch {
-                text: qsTr("Visible for 3 minutes")
-                checked: root.bluetoothController.selectedAdapter.discoverable || false
-                onToggled: root.bluetoothController.discoverable(checked)
-            }
-        }
-        HnLabel {
-            Layout.fillWidth: true
-            visible: rawText.length > 0
-            wrapMode: Text.WordWrap
-            rawText: !root.bluetoothController.available ? qsTr("Bluetooth service unavailable") : root.bluetoothController.adapters.length === 0 ? qsTr("No Bluetooth adapter") : root.bluetoothController.errorMessage
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Controls.ScrollView {
-                Layout.preferredWidth: 260
-                Layout.fillHeight: true
-                ColumnLayout {
-                    width: parent.width
-                    Repeater {
-                        model: [qsTr("Connected"), qsTr("Paired"), qsTr("Available")]
-                        delegate: ColumnLayout {
-                            id: section
-                            required property string modelData
-                            Layout.fillWidth: true
+        spacing: 16
 
-                            function syncDevices() {
-                                const desired = root.bluetoothController.devices.filter(device => device.section === section.modelData);
-                                for (let i = deviceRows.count - 1; i >= 0; --i) {
-                                    if (!desired.some(device => device.id === deviceRows.get(i).record.id))
-                                        deviceRows.remove(i);
-                                }
-                                for (let i = 0; i < desired.length; ++i) {
-                                    let found = -1;
-                                    for (let j = i; j < deviceRows.count; ++j)
-                                        if (deviceRows.get(j).record.id === desired[i].id) {
-                                            found = j;
-                                            break;
-                                        }
-                                    if (found < 0)
-                                        deviceRows.insert(i, {
-                                            record: desired[i]
-                                        });
-                                    else {
-                                        if (found !== i)
-                                            deviceRows.move(found, i, 1);
-                                        deviceRows.set(i, {
-                                            record: desired[i]
-                                        });
-                                    }
-                                }
-                            }
-                            ListModel {
-                                id: deviceRows
-                                dynamicRoles: true
-                            }
-                            Component.onCompleted: syncDevices()
-                            Connections {
-                                target: root.bluetoothController
-                                function onChanged() {
-                                    section.syncDevices();
-                                }
-                            }
-                            HnLabel {
-                                rawText: section.modelData
-                                role: HnTypographyRole.Title
-                            }
-                            Repeater {
-                                model: deviceRows
-                                delegate: Controls.ItemDelegate {
-                                    required property var record
-                                    Layout.fillWidth: true
-                                    icon.name: record.icon
-                                    text: record.name + (record.busy ? qsTr(" · Working…") : "")
-                                    highlighted: record.id === root.selectedDeviceId
-                                    onClicked: root.selectedDeviceId = record.id
-                                }
-                            }
-                        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 22
+            RowLayout {
+                Layout.preferredWidth: root.listWidth
+                Layout.fillWidth: false
+                spacing: 16
+                HnSurfaceFrame {
+                    implicitWidth: 68
+                    implicitHeight: 68
+                    fillColor: HoloniightPalette.surfaceSelected
+                    borderColor: HoloniightPalette.borderFocus
+                    HnIcon {
+                        anchors.centerIn: parent
+                        source: "qrc:/HolonightSettings/settings-navigation/bluetooth.svg"
+                        iconState: HnIcon.Active
+                        size: 44
                     }
                 }
-            }
-            Controls.ScrollView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
                 ColumnLayout {
-                    width: parent.width
-                    visible: !!root.selected.id
-                    spacing: 12
+                    Layout.fillWidth: true
                     HnLabel {
-                        Layout.fillWidth: true
-                        role: HnTypographyRole.Title
-                        rawText: root.selected.name || ""
-                    }
-                    HnLabel {
-                        rawText: root.selected.address || ""
-                    }
-                    HnLabel {
-                        rawText: qsTr("Address type: %1").arg(root.selected.addressType || "")
-                    }
-                    HnLabel {
-                        visible: root.selected.battery !== undefined && root.selected.battery !== null
-                        rawText: qsTr("Battery: %1%").arg(root.selected.battery || 0)
-                    }
-                    Controls.Button {
-                        objectName: "bluetoothDeviceAction"
-                        enabled: !root.selected.busy
-                        text: root.selected.connected ? qsTr("Disconnect") : root.selected.paired ? qsTr("Connect") : qsTr("Pair")
-                        onClicked: root.bluetoothController.action(root.selected.id, root.selected.connected ? "disconnect" : root.selected.paired ? "connect" : "pair")
-                    }
-                    RowLayout {
-                        Controls.TextField {
-                            id: alias
-                            text: root.selected.alias || ""
-                            placeholderText: qsTr("Device name")
-                        }
-                        Controls.Button {
-                            text: qsTr("Rename")
-                            enabled: !root.selected.busy
-                            onClicked: root.bluetoothController.action(root.selected.id, "rename", alias.text)
-                        }
-                        Controls.Button {
-                            text: qsTr("Reset")
-                            enabled: !root.selected.busy
-                            onClicked: root.bluetoothController.action(root.selected.id, "rename", "")
-                        }
-                    }
-                    Controls.Switch {
-                        text: qsTr("Trusted")
-                        enabled: !root.selected.busy
-                        checked: root.selected.trusted || false
-                        onToggled: root.bluetoothController.action(root.selected.id, "trust", checked)
-                    }
-                    Controls.Switch {
-                        text: qsTr("Blocked")
-                        enabled: !root.selected.busy
-                        checked: root.selected.blocked || false
-                        onToggled: root.bluetoothController.action(root.selected.id, "block", checked)
-                    }
-                    Controls.Button {
-                        text: qsTr("Forget device…")
-                        enabled: !root.selected.busy
-                        onClicked: {
-                            forget.targetId = root.selected.id;
-                            forget.open();
-                        }
+                        role: HnTypographyRole.Heading
+                        rawText: qsTr("Bluetooth")
                     }
                     HnLabel {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        rawText: qsTr("Services: %1").arg((root.selected.services || []).join(", "))
+                        color: HoloniightPalette.textMuted
+                        rawText: qsTr("Manage Bluetooth devices and settings")
                     }
-                    Controls.CheckBox {
-                        id: advanced
-                        text: qsTr("Advanced information")
-                    }
-                    HnLabel {
+                }
+            }
+            BluetoothAdapterCard {
+                Layout.fillWidth: true
+                controller: root.bluetoothController
+            }
+        }
+
+        HnLabel {
+            objectName: "bluetoothFeedback"
+            Layout.fillWidth: true
+            visible: rawText.length > 0
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
+            elide: Text.ElideRight
+            rawText: !root.bluetoothController.available ? qsTr("Bluetooth service unavailable") : !root.bluetoothController.adapters.length ? qsTr("No Bluetooth adapter") : root.bluetoothController.errorMessage
+        }
+
+        RowLayout {
+            Layout.fillHeight: true
+            Layout.fillWidth: true
+            spacing: 22
+
+            Controls.ScrollView {
+                id: lists
+                Layout.preferredWidth: root.listWidth
+                Layout.fillWidth: false
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
+
+                ColumnLayout {
+                    width: lists.availableWidth
+                    spacing: 16
+                    BluetoothDeviceList {
                         Layout.fillWidth: true
-                        visible: advanced.checked
-                        wrapMode: Text.WrapAnywhere
-                        rawText: qsTr("UUIDs: %1\nClass: %2 · Appearance: %3\nRSSI: %4 · Bonded: %5").arg((root.selected.uuids || []).join("\n")).arg(root.selected.deviceClass || 0).arg(root.selected.appearance || 0).arg(root.selected.rssi ?? qsTr("Unknown")).arg(root.selected.bonded || false)
+                        spacious: lists.availableHeight >= 760
+                        devices: root.devices
+                        controller: root.bluetoothController
+                        selectedId: root.selectedDeviceId
+                        onSelectDevice: identifier => root.selectedDeviceId = identifier
+                        onAddDevice: {
+                            if (!controller.scanning)
+                                controller.scan(true)
+                            available.focusScan()
+                            const viewport = lists.contentItem as Flickable
+                            viewport.contentY = Math.min(available.y, Math.max(0, lists.contentHeight - lists.availableHeight))
+                        }
+                    }
+                    BluetoothDeviceList {
+                        id: available
+                        nearby: true
+                        Layout.fillWidth: true
+                        spacious: lists.availableHeight >= 760
+                        devices: root.devices
+                        controller: root.bluetoothController
+                        selectedId: root.selectedDeviceId
+                        onSelectDevice: identifier => root.selectedDeviceId = identifier
+                    }
+                }
+            }
+
+            Controls.ScrollView {
+                id: details
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
+
+                BluetoothDeviceDetails {
+                    width: details.availableWidth
+                    spacious: details.availableHeight >= 760
+                    height: Math.max(implicitHeight, details.availableHeight)
+                    controller: root.bluetoothController
+                    device: root.selected
+                    onDeviceIdChanged: {
+                        const viewport = details.contentItem as Flickable
+                        if (viewport)
+                            viewport.contentY = 0
+                    }
+                    onForgetDevice: identifier => {
+                        forget.targetId = identifier
+                        forget.open()
                     }
                 }
             }
@@ -218,6 +149,7 @@ Item {
     }
     Controls.Dialog {
         id: forget
+        objectName: "bluetoothForgetDialog"
         property string targetId: ""
         title: qsTr("Forget this Bluetooth device?")
         modal: true

@@ -96,11 +96,11 @@ TEST(Acf005QmlContractTest, SettingsWindowValidatesActivationPagesAgainstTheNavi
   EXPECT_TRUE(window.contains(QStringLiteral("root.currentPage = pageKey")));
 }
 
-TEST(Acf005QmlContractTest, SettingsContentStaysInsideTheFrameBorder) {
+TEST(Acf005QmlContractTest, SettingsContentUsesContinuousSurface) {
   const QString window = readProjectFile("apps/settings/qml/SettingsWindow.qml");
 
   ASSERT_FALSE(window.isEmpty());
-  EXPECT_TRUE(window.contains(QStringLiteral("anchors.margins: contentFrame.normalizedBorderWidth")));
+  EXPECT_FALSE(window.contains(QStringLiteral("id: contentFrame")));
 }
 
 TEST(Acf005QmlContractTest, AudioDevicesStayGroupedAtTheTop) {

@@ -10,6 +10,10 @@ Item {
 
     required property string currentPage
 
+    property bool searchEnabled: false
+    readonly property string query: searchEnabled ? search.text.trim().toLowerCase() : ""
+    readonly property var results: query ? pages.filter(page => page.label.toLowerCase().includes(query)) : pages
+
     property bool headerVisible: true
     property int sectionIndex: -1
     property string sectionTitle
@@ -69,7 +73,35 @@ Item {
             }
         }
 
+        HnSearchField {
+            id: search
+            objectName: "settingsSearch"
+            visible: root.searchEnabled
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.topMargin: 12
+            sizeRole: HnControlSize.Large
+            placeholderText: qsTr("Search settings…")
+            Keys.onDownPressed: list.incrementCurrentIndex()
+            Keys.onUpPressed: list.decrementCurrentIndex()
+            Keys.onEscapePressed: clear()
+            onAccepted: {
+                if (list.currentIndex >= 0)
+                    root.pageRequested(root.results[list.currentIndex].key)
+            }
+        }
+
+        HnLabel {
+            visible: root.searchEnabled && !list.count
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 20
+            rawText: qsTr("No matching settings")
+            color: HoloniightPalette.textMuted
+        }
+
         ListView {
+            id: list
             objectName: "navPageList"
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -80,8 +112,18 @@ Item {
             spacing: 2
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: root.pages
-            currentIndex: root.currentPageIndex
+            model: root.results
+            currentIndex: root.query ? (count ? 0 : -1) : root.currentPageIndex
+            Keys.onReturnPressed: event => {
+                event.accepted = root.searchEnabled && currentIndex >= 0
+                if (event.accepted)
+                    root.pageRequested(root.results[currentIndex].key)
+            }
+            Keys.onEscapePressed: event => {
+                event.accepted = root.searchEnabled
+                if (event.accepted)
+                    search.clear()
+            }
 
             delegate: HnNavigationDelegate {
                 id: navDelegate
@@ -90,6 +132,9 @@ Item {
 
                 objectName: "navDelegate-" + navDelegate.modelData.key
                 width: ListView.view.width
+                currentItemSelects: !root.searchEnabled
+                keyboardCursor: root.searchEnabled && ListView.isCurrentItem && (search.activeFocus || list.activeFocus) && !checked
+                leftPadding: root.searchEnabled ? 16 : padding
                 sizeRole: HnControlSize.Large
                 readonly property bool startsSection: index === root.sectionIndex
                 readonly property real sectionHeight: startsSection ? sectionLabel.implicitHeight + 32 : 0

@@ -135,7 +135,8 @@ int main(int argc, char** argv) {
       const auto added_pictures = images.filePath("Pictures");
       const auto added_holonight = images.filePath("wallpapers/holonight");
       require(QDir().mkpath(added_pictures) && QDir().mkpath(added_holonight), "Cannot create folder fixtures");
-      const auto path = added_pictures + QStringLiteral("/wallpaper ?#.png");
+      const auto path = added_pictures +
+                        QStringLiteral("/A very long wallpaper title that must fit beside the favorite button ?#.png");
       require(image.save(path), "Cannot save fixture");
       require(QDir().mkpath(legacy + "/nested"), "Cannot create nested legacy fixture");
       const auto legacy_image = legacy + "/legacy.png";
@@ -153,7 +154,9 @@ int main(int argc, char** argv) {
       auto* navigation = wallpaper->findChild<QObject*>(QStringLiteral("wallpaperNavigation"));
       require(navigation != nullptr, "Missing shared navigation panel");
       verifyIcon(wallpaper, {}, "gallery");
-      verifyIcon(wallpaper, "favorites", "bookmark");
+      verifyIcon(wallpaper, "favorites", "heart");
+      require(!navigation->property("headerVisible").toBool() && navigation->property("sectionIndex").toInt() == 3,
+              "Incorrect wallpaper navigation layout");
       verifyIcon(wallpaper, WallpaperModel::holonightCollection(), "landscape");
       verifyIcon(wallpaper, legacy, "landscape");
       verifyIcon(wallpaper, other_legacy, "landscape");
@@ -187,6 +190,8 @@ int main(int argc, char** argv) {
       require(QMetaObject::invokeMethod(navigation, "pageRequested", Q_ARG(QString, QStringLiteral("favorites"))),
               "Cannot select favorites through the navigation menu");
       require(filter->collection() == QStringLiteral("favorites"), "Navigation did not select favorites");
+      require(QTest::qWaitFor([&] { return findItem(wallpaper->contentItem(), "wallpaperEmpty")->isVisible(); }),
+              "Empty Favorites did not show an explanation");
       require(QMetaObject::invokeMethod(navigation, "pageRequested", Q_ARG(QString, added_pictures)),
               "Cannot select folder through the navigation menu");
       require(filter->collection() == added_pictures, "Navigation did not select the folder");
@@ -195,7 +200,41 @@ int main(int argc, char** argv) {
       const auto fill_mode = preview->metaObject()->enumerator(preview->metaObject()->indexOfEnumerator("FillMode"));
       require(preview->property("fillMode").toInt() == fill_mode.keyToValue("PreserveAspectFit"),
               "Preview crops the image");
-      controller->select(path);
+      const auto item = [wallpaper](const QString& name) {
+        auto* result = findItem(wallpaper->contentItem(), name);
+        require(result != nullptr, qPrintable("Missing " + name));
+        return result;
+      };
+      const auto click = [&](const QString& name) {
+        auto* button = item(name);
+        QTest::mouseClick(wallpaper, Qt::LeftButton, Qt::NoModifier,
+                          button->mapToScene(button->boundingRect().center()).toPoint());
+      };
+      auto* grid = item("wallpaperGrid");
+      require(
+          QTest::qWaitFor([&] { return grid->property("count").toInt() == 1 && findItem(grid, "wallpaperCrop-0"); }),
+          "Missing gallery image");
+      require(grid->property("columns").toInt() == 3, "Expected three gallery columns");
+      require(item("wallpaperCrop-0")->property("fillMode").toInt() == fill_mode.keyToValue("PreserveAspectCrop"),
+              "Thumbnail does not fill the tile");
+      controller->select({});
+      require(item("wallpaperError")->isVisible() && !item("wallpaperApply")->isEnabled(),
+              "Unreadable selection did not show an error and disable Apply");
+      grid->forceActiveFocus();
+      QTest::keyClick(wallpaper, Qt::Key_Return);
+      require(controller->selectedPath() == path && item("wallpaperCheck-0")->isVisible(),
+              "Keyboard selection did not mark the wallpaper");
+      auto* favorite = item("wallpaperFavorite");
+      const auto original = favorite->property("text");
+      click("wallpaperFavorite");
+      require(browser->details(path).value("favorite").toBool() && favorite->property("text") != original,
+              "Favorite button did not reflect selection");
+      click("wallpaperFavorite");
+      require(!browser->details(path).value("favorite").toBool(), "Favorite was not removed");
+      const bool all_displays = controller->allDisplays();
+      click("wallpaperAllDisplays");
+      require(controller->allDisplays() != all_displays, "Display switch did not update targeting");
+      click("wallpaperAllDisplays");
       activate("wallpaper");
       require(controller->selectedPath() == path, "Repeated activation reset the pending image");
       activate("appearance");
@@ -204,12 +243,19 @@ int main(int argc, char** argv) {
       QTest::qWait(200);
       const auto capture = qEnvironmentVariable("WALLPAPER_CAPTURE_DIR");
       if (!capture.isEmpty()) {
+        filter->setCollection({});
+        QTest::qWait(750);
         require(wallpaper->grabWindow().save(capture + "/wallpaper-default.png"), "Cannot capture default window");
-        wallpaper->resize(960, 640);
-        QTest::qWait(100);
+      }
+      wallpaper->resize(960, 640);
+      require(QTest::qWaitFor([&] { return grid->property("columns").toInt() == 2; }),
+              "Gallery did not adapt to minimum size");
+      if (!capture.isEmpty()) {
+        QTest::qWait(500);
         require(wallpaper->grabWindow().save(capture + "/wallpaper-minimum.png"), "Cannot capture minimum window");
       }
-      wallpaper->close();
+      click("wallpaperClose");
+      require(!wallpaper->isVisible(), "Close button did not dismiss picker");
       require(settings->isVisible(), "Closing picker closed Settings");
       require(!controller->canApply(), "Closing picker kept unapplied changes");
       auto* thumbnail = settings->findChild<QQuickItem*>(QStringLiteral("wallpaperThumbnail"));
@@ -230,7 +276,8 @@ int main(int argc, char** argv) {
       require(wallpaper->isVisible(), "Space on the wallpaper thumbnail did not reopen the picker");
 
       controller->select(path);
-      require(controller->apply(), "Cannot apply the preview fixture");
+      click("wallpaperApply");
+      require(!controller->canApply(), "Apply button left pending changes");
       require(QTest::qWaitFor([&] {
                 const auto frame = settings->grabWindow();
                 const auto pixel = center * frame.devicePixelRatio();

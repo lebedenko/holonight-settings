@@ -87,9 +87,15 @@ included. Save and Discard use the application footer. See the
 Run `holonight-settings --wallpaper` to open the dedicated Wallpaper window.
 The **Change Wallpaper** launcher, the wallpaper thumbnail in Appearance, and
 the shell desktop menu open the same picker. Settings and Wallpaper share one
-process and close independently. Choose a folder or Favorites, select an image
-and display, and press **Apply**. **Apply to all displays** keeps the shell's
-last-image fallback. Closing discards unapplied assignments; added folders and
+process and close independently.
+
+Choose a collection or folder. Hover over a thumbnail to see its name, or use
+the arrow keys and press Enter to select it. Thumbnails fill their frames.
+The preview shows the complete image, its dimensions and file size. Use the
+heart beside the title to add or remove a favorite.
+
+Choose a **Display** and press **Apply**. **Apply to all displays** keeps the
+shell's last-image fallback. **Close** discards unapplied assignments. Added folders and
 favorites persist in `$XDG_CONFIG_HOME/holonight/settings-wallpapers.ini`.
 
 The **HoloNight** entry combines images from `/usr/share/backgrounds/holonight/`
@@ -102,7 +108,7 @@ Existing XDG data directories under `wallpapers/holonight` appear individually
 as **HoloNight (legacy)**. These entries, **Pictures**, and folders you add scan
 only the top level. Add a subfolder explicitly to browse its images.
 **All Wallpapers** combines every source and shows each canonical image path
-once. **Favorites** shows the starred images from that library.
+once. **Favorites** shows the images you marked with a heart.
 
 See [the feature record](docs/sdd/dedicated-wallpaper-picker.md) for activation,
 conflict resolution, and display assignment behavior.

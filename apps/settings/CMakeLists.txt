@@ -103,7 +103,10 @@ function(add_settings_application target main_source)
       BASE "${PROJECT_SOURCE_DIR}/assets"
       FILES
           ${SETTINGS_NAVIGATION_ICONS}
-          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/bookmark.svg"
+          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/display.svg"
+          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/displays.svg"
+          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/heart.svg"
+          "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/heart-filled.svg"
           "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/folder-add.svg"
           "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/folder.svg"
           "${PROJECT_SOURCE_DIR}/assets/wallpaper-navigation/gallery.svg"

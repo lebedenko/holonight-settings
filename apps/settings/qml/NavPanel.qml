@@ -10,6 +10,9 @@ Item {
 
     required property string currentPage
 
+    property bool headerVisible: true
+    property int sectionIndex: -1
+    property string sectionTitle
     property bool profileAvailable: false
     property string applicationName: qsTr("Settings")
 
@@ -51,6 +54,7 @@ Item {
 
         HnHeaderBar {
             id: navHeader
+            visible: root.headerVisible
 
             objectName: "settingsNavHeader"
             Layout.fillWidth: true
@@ -87,6 +91,26 @@ Item {
                 objectName: "navDelegate-" + navDelegate.modelData.key
                 width: ListView.view.width
                 sizeRole: HnControlSize.Large
+                readonly property bool startsSection: index === root.sectionIndex
+                readonly property real sectionHeight: startsSection ? sectionLabel.implicitHeight + 32 : 0
+                containmentMask: startsSection ? background : null
+                topInset: sectionHeight
+                topPadding: padding + sectionHeight
+                HnLabel {
+                    id: sectionLabel
+                    visible: navDelegate.startsSection
+                    x: navDelegate.padding
+                    y: 22
+                    rawText: root.sectionTitle
+                    color: HoloniightPalette.textMuted
+                    role: HnTypographyRole.Caption
+                    Rectangle {
+                        y: -12
+                        width: navDelegate.width - 2 * navDelegate.padding
+                        height: 1
+                        color: HoloniightPalette.borderPassive
+                    }
+                }
                 title: navDelegate.modelData.label
                 checked: root.currentPage === navDelegate.modelData.key
                 leadingContent: navDelegate.modelData.iconSource || navDelegate.modelData.icon ? navigationIcon : null

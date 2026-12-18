@@ -494,3 +494,67 @@ TEST(ConfigurationDocuments, WeatherProviderSwitchPreservesExplicitPreferencesAn
     EXPECT_EQ(model.weatherProvider(), provider);
   }
 }
+
+TEST(ConfigurationDocuments, FirstBarSaveAndResetKeepGeneralPreferences) {
+  QTemporaryDir dir;
+  const auto path = dir.filePath("config.toml");
+  ShellSettingsEditModel model;
+  ShellConfigFileService files(&model, path);
+  ASSERT_TRUE(files.load());
+  auto order = model.barOrder();
+  order.move(9, 0);
+  model.setbarOrder(order);
+  model.setworkspaceCount(7);
+  model.setworkspacesEnabled(false);
+  model.setweatherShowInBar(false);
+  model.setbarFillWidth("taskbar");
+  ASSERT_EQ(files.save(), ShellConfigFileService::SaveResult::Success) << files.error().toStdString();
+  ASSERT_TRUE(files.load());
+  EXPECT_EQ(model.barOrder(), order);
+  EXPECT_FALSE(model.workspacesEnabled());
+  EXPECT_FALSE(model.weatherShowInBar());
+  model.resetBarLayout();
+  ASSERT_EQ(files.save(), ShellConfigFileService::SaveResult::Success) << files.error().toStdString();
+  ASSERT_TRUE(files.load());
+  EXPECT_TRUE(model.workspacesEnabled());
+  EXPECT_TRUE(model.weatherShowInBar());
+  EXPECT_EQ(model.workspaceCount(), 7);
+  EXPECT_EQ(model.barOrder().first(), "logo");
+  EXPECT_EQ(model.barFillWidth(), "active_window");
+}
+
+TEST(ConfigurationDocuments, BarLayoutPreservesHiddenSlotsAndSupportsResetAndConflict) {
+  QTemporaryDir dir;
+  const auto path = dir.filePath("config.toml");
+  const QByteArray original =
+      "# keep\n[bar]\norder=['clock','taskbar']\n[bar.taskbar]\ngrouped=false\n[weather]\nshow_in_bar=false\n";
+  write(path, original);
+  ShellSettingsEditModel model;
+  ShellConfigFileService files(&model, path);
+  ASSERT_TRUE(files.load());
+  auto order = model.barOrder();
+  EXPECT_EQ(order.first(), "clock");
+  order.swapItemsAt(0, 2);
+  model.setbarOrder(order);
+  model.setbarFillWidth("spacer");
+  model.setlogoEnabled(false);
+  model.selectWeatherProvider("open-meteo");
+  EXPECT_FALSE(model.weatherShowInBar());
+  EXPECT_EQ(read(path), original);
+  ASSERT_EQ(files.save(), ShellConfigFileService::SaveResult::Success) << files.error().toStdString();
+  ASSERT_TRUE(files.load());
+  EXPECT_EQ(model.barOrder(), order);
+  EXPECT_EQ(model.barFillWidth(), "spacer");
+  EXPECT_FALSE(model.logoEnabled());
+  model.resetBarLayout();
+  EXPECT_TRUE(model.logoEnabled());
+  EXPECT_TRUE(model.weatherShowInBar());
+  EXPECT_FALSE(model.taskbarGrouped());
+  EXPECT_EQ(model.barFillWidth(), "active_window");
+  ASSERT_TRUE(files.load());
+  EXPECT_FALSE(model.logoEnabled());
+  model.resetBarLayout();
+  write(path, "[bar]\norder=['player']\n");
+  EXPECT_EQ(files.save(), ShellConfigFileService::SaveResult::Conflict);
+  EXPECT_EQ(read(path), "[bar]\norder=['player']\n");
+}

@@ -14,6 +14,15 @@ class ShellSettingsEditModel : public QObject {
 
 #define SHELL_PROPERTY(type, name) Q_PROPERTY(type name READ name WRITE set##name NOTIFY name##Changed)
   SHELL_PROPERTY(QString, navigationStyle)
+  SHELL_PROPERTY(QStringList, barOrder)
+  SHELL_PROPERTY(QString, barFillWidth)
+  SHELL_PROPERTY(bool, logoEnabled)
+  SHELL_PROPERTY(bool, workspacesEnabled)
+  SHELL_PROPERTY(bool, activeWindowEnabled)
+  SHELL_PROPERTY(bool, playerEnabled)
+  SHELL_PROPERTY(bool, statusesEnabled)
+  SHELL_PROPERTY(bool, systemTrayEnabled)
+  SHELL_PROPERTY(bool, clockEnabled)
   SHELL_PROPERTY(bool, taskbarEnabled)
   SHELL_PROPERTY(bool, taskbarGrouped)
   SHELL_PROPERTY(bool, windowOverviewAccess)
@@ -47,6 +56,15 @@ class ShellSettingsEditModel : public QObject {
   type name() const;                \
   void set##name(type value);
   SHELL_ACCESSORS(QString, navigationStyle)
+  SHELL_ACCESSORS(QStringList, barOrder)
+  SHELL_ACCESSORS(QString, barFillWidth)
+  SHELL_ACCESSORS(bool, logoEnabled)
+  SHELL_ACCESSORS(bool, workspacesEnabled)
+  SHELL_ACCESSORS(bool, activeWindowEnabled)
+  SHELL_ACCESSORS(bool, playerEnabled)
+  SHELL_ACCESSORS(bool, statusesEnabled)
+  SHELL_ACCESSORS(bool, systemTrayEnabled)
+  SHELL_ACCESSORS(bool, clockEnabled)
   SHELL_ACCESSORS(bool, taskbarEnabled)
   SHELL_ACCESSORS(bool, taskbarGrouped)
   SHELL_ACCESSORS(bool, windowOverviewAccess)
@@ -77,6 +95,9 @@ class ShellSettingsEditModel : public QObject {
   [[nodiscard]] const HoloNight::ShellConfig::ProductConfig& value() const { return current_; }
   void load(const HoloNight::ShellConfig::ProductConfig& value);
   void markSaved();
+  Q_INVOKABLE void resetBarLayout();
+  Q_PROPERTY(QStringList fillTargets READ fillTargets CONSTANT)
+  QStringList fillTargets() const { return HoloNight::ShellConfig::BarLayoutConfig::fillTargets(); }
   Q_INVOKABLE void selectWeatherProvider(QString provider);
   Q_INVOKABLE bool selectLocation(const QString& city, const QString& country, double latitude, double longitude);
   [[nodiscard]] DocumentEditSession* document() const { return document_; }
@@ -85,6 +106,15 @@ class ShellSettingsEditModel : public QObject {
  Q_SIGNALS:
 #define SHELL_SIGNAL(name) void name##Changed();
   SHELL_SIGNAL(navigationStyle)
+  SHELL_SIGNAL(barOrder)
+  SHELL_SIGNAL(barFillWidth)
+  SHELL_SIGNAL(logoEnabled)
+  SHELL_SIGNAL(workspacesEnabled)
+  SHELL_SIGNAL(activeWindowEnabled)
+  SHELL_SIGNAL(playerEnabled)
+  SHELL_SIGNAL(statusesEnabled)
+  SHELL_SIGNAL(systemTrayEnabled)
+  SHELL_SIGNAL(clockEnabled)
   SHELL_SIGNAL(taskbarEnabled)
   SHELL_SIGNAL(taskbarGrouped)
   SHELL_SIGNAL(windowOverviewAccess)

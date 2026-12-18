@@ -10,6 +10,7 @@ import HolonightSettings
 
 Flickable {
     id: root
+    property var openWeather
 
     required property SettingsSessionContext sessionContext
     required property ShellSettingsEditModel editModel
@@ -80,6 +81,166 @@ Flickable {
                 group: "bar"
                 sessionContext: root.sessionContext
                 objectName: "barOverrides"
+            }
+
+            SectionGroup {
+                id: sections
+                label: qsTr("Sections")
+                frameObjectName: "sectionsFrame"
+                Layout.fillWidth: true
+
+                readonly property var entries: ({
+                    logo: [qsTr("Logo"), "", "logoEnabled"],
+                    workspaces: [qsTr("Workspaces"), qsTr("Shown when workspace information is available."), "workspacesEnabled"],
+                    taskbar: [qsTr("Taskbar"), qsTr("Shown on labwc when window listing is available."), "taskbarEnabled"],
+                    active_window: [qsTr("Active window"), qsTr("Shown when the compositor provides window information."), "activeWindowEnabled"],
+                    spacer: [qsTr("Spacer"), qsTr("Fills unused space when the selected section is unavailable."), ""],
+                    player: [qsTr("Player"), qsTr("Shown for an active or paused player."), "playerEnabled"],
+                    weather: [qsTr("Weather"), qsTr("Shown when weather data is available."), "weatherShowInBar"],
+                    statuses: [qsTr("Statuses"), "", "statusesEnabled"],
+                    systemtray: [qsTr("System tray"), qsTr("Shown when there are tray items to display."), "systemTrayEnabled"],
+                    clock: [qsTr("Clock"), "", "clockEnabled"]
+                })
+                readonly property bool hasTaskbar: root.sessionContext.isApplicable("taskbarEnabled")
+                readonly property var keys: root.editModel.barOrder.filter(key => hasTaskbar || key !== "taskbar")
+                property int targetIndex: -1
+
+                function move(from: int, to: int) {
+                    if (from === to || to < 0 || to >= keys.length)
+                        return
+                    const moved = keys.slice()
+                    moved.splice(to, 0, moved.splice(from, 1)[0])
+                    // Preserve the labwc slot when editing from another compositor.
+                    root.editModel.barOrder = root.editModel.barOrder.map(key =>
+                        key === "taskbar" && !hasTaskbar ? key : moved.shift())
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: root.rowHorizontalPadding
+                    HnLabel { rawText: qsTr("Order"); Layout.fillWidth: true }
+                    HnLabel { rawText: qsTr("Fill width"); Layout.preferredWidth: 84; horizontalAlignment: Text.AlignHCenter }
+                    HnLabel { rawText: qsTr("Enabled"); Layout.preferredWidth: 84; horizontalAlignment: Text.AlignHCenter }
+                }
+
+                Repeater {
+                    id: rows
+                    model: root.editModel.barOrder.length
+                    delegate: RowLayout {
+                        id: row
+                        required property int index
+                        readonly property string key: sections.keys[index] ?? "taskbar"
+                        readonly property var entry: sections.entries[key]
+                        visible: index < sections.keys.length
+                        objectName: "barRow-" + key
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.rowHorizontalPadding
+                        Layout.rightMargin: root.rowHorizontalPadding
+                        Layout.topMargin: 6
+                        Layout.bottomMargin: 6
+                        spacing: 4
+
+                        HnLabel {
+                            rawText: sections.targetIndex === row.index ? "➜" : "⠿"
+                            Layout.preferredWidth: 24
+                            Layout.fillHeight: true
+                            verticalAlignment: Text.AlignVCenter
+                            MouseArea {
+                                objectName: "barDrag-" + row.key
+                                anchors.fill: parent
+                                preventStealing: true
+                                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                onPositionChanged: mouse => {
+                                    for (let i = 0; i < sections.keys.length; ++i) {
+                                        const item = rows.itemAt(i)
+                                        if (mapToItem(item, mouse.x, mouse.y).y <= item.height + 6) {
+                                            sections.targetIndex = i
+                                            return
+                                        }
+                                    }
+                                    sections.targetIndex = sections.keys.length - 1
+                                }
+                                onCanceled: sections.targetIndex = -1
+                                onReleased: {
+                                    sections.move(row.index, sections.targetIndex)
+                                    sections.targetIndex = -1
+                                }
+                            }
+                        }
+                        Controls.Button {
+                            objectName: "barUp-" + row.key
+                            text: "↑"
+                            Accessible.name: qsTr("Move %1 up").arg(row.entry[0])
+                            enabled: row.index > 0
+                            Layout.preferredWidth: 36
+                            onClicked: sections.move(row.index, row.index - 1)
+                        }
+                        Controls.Button {
+                            objectName: "barDown-" + row.key
+                            text: "↓"
+                            Accessible.name: qsTr("Move %1 down").arg(row.entry[0])
+                            enabled: row.index < sections.keys.length - 1
+                            Layout.preferredWidth: 36
+                            onClicked: sections.move(row.index, row.index + 1)
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            HnLabel { rawText: row.entry[0]; Layout.fillWidth: true }
+                            HnLabel {
+                                visible: row.entry[1] !== ""
+                                rawText: row.entry[1]
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                opacity: 0.75
+                            }
+                            Controls.Button {
+                                visible: row.key === "weather"
+                                flat: true
+                                objectName: row.key === "weather" ? "configureBarWeather" : ""
+                                text: qsTr("Configure weather")
+                                onClicked: root.openWeather()
+                            }
+                        }
+                        Item {
+                            Layout.preferredWidth: 84
+                            implicitHeight: fillRadio.implicitHeight
+                            Controls.RadioButton {
+                                id: fillRadio
+                                objectName: "barFill-" + row.key
+                                anchors.centerIn: parent
+                                visible: root.editModel.fillTargets.includes(row.key)
+                                Accessible.name: qsTr("Fill width with %1").arg(row.entry[0])
+                                checked: root.editModel.barFillWidth === row.key
+                                onClicked: root.editModel.barFillWidth = row.key
+                            }
+                        }
+                        Item {
+                            Layout.preferredWidth: 84
+                            implicitHeight: toggle.implicitHeight
+                            Controls.Switch {
+                                id: toggle
+                                objectName: row.entry[2] + "Switch"
+                                anchors.centerIn: parent
+                                visible: row.key !== "spacer"
+                                Accessible.name: row.entry[0]
+                                checked: visible && root.editModel[row.entry[2]]
+                                onToggled: root.editModel[row.entry[2]] = checked
+                            }
+                            HnLabel {
+                                anchors.centerIn: parent
+                                visible: row.key === "spacer"
+                                rawText: qsTr("Automatic")
+                            }
+                        }
+                    }
+                }
+                Controls.Button {
+                    objectName: "resetBarLayout"
+                    text: qsTr("Reset layout")
+                    Layout.margins: root.rowHorizontalPadding
+                    onClicked: root.editModel.resetBarLayout()
+                }
             }
 
             SectionGroup {
@@ -186,20 +347,6 @@ Flickable {
                 frameObjectName: "taskbarSectionFrame"
                 label: qsTr("Window management (labwc)")
                 Layout.fillWidth: true
-                HnSettingsRow {
-                    visible: root.sessionContext.isApplicable("taskbarEnabled")
-                    titleText: qsTr("Taskbar")
-                    descriptionText: qsTr("Show advertised windows on every bar")
-                    contentHorizontalPadding: root.rowHorizontalPadding
-                    Layout.fillWidth: true
-                    control: Component {
-                        Controls.Switch {
-                            objectName: "taskbarEnabledSwitch"
-                            checked: root.editModel.taskbarEnabled
-                            onToggled: root.editModel.taskbarEnabled = checked
-                        }
-                    }
-                }
                 HnSettingsRow {
                     visible: root.sessionContext.isApplicable("taskbarGrouped")
                     titleText: qsTr("Group by application")

@@ -52,6 +52,16 @@ change is preserved and reported as an application failure. Cooperating writers 
 arbitrary editors retain a race between the final revision check and replacement. No daemon or running Shell is needed
 for document editing. Files, Viewer and other applications are outside this settings migration.
 
+In **Bar → Sections**, drag a handle or use the up and down buttons. You can
+move disabled sections. Pick **Fill width** for Active window, Taskbar (labwc)
+or Spacer. Spacer takes over while the selected section is unavailable.
+**Reset layout** restores order, visibility and fill preferences. Use **Save**
+to apply the layout on every monitor or **Discard** to abandon pending changes.
+
+Weather appears by default once data is available. Turn it off under **Bar**
+to hide it without changing the provider. **Configure weather** opens the
+Weather page. Switching providers preserves the bar preference.
+
 Weather settings initially show only “Choose a provider…” when no provider or nonempty
 legacy weather API key is saved. A saved provider remains selected even if setup is
 incomplete; legacy API keys select OpenWeatherMap. Selecting a provider immediately

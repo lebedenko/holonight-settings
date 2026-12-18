@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <holonight/config/appearance_document.h>
+#include <sstream>
+#include <toml++/toml.h>
 
 namespace Config = HoloNight::Config;
 namespace {
@@ -26,6 +28,13 @@ QVariant variant(const Config::Value& value) {
 }
 Config::Value value(const QVariant& item) {
   switch (item.metaType().id()) {
+    case QMetaType::QStringList: {
+      toml::array array;
+      for (const auto& entry : item.toStringList()) array.push_back(entry.toStdString());
+      std::ostringstream output;
+      output << toml::toml_formatter{array};
+      return Config::AggregateValue{output.str()};
+    }
     case QMetaType::Bool:
       return item.toBool();
     case QMetaType::Int:
@@ -148,7 +157,18 @@ void DocumentEditSession::show() {
         continue;
       }
       if (edit->pending) {
-        desired[field.property] = variant(*edit->pending);
+        if (const auto* aggregate = std::get_if<Config::AggregateValue>(&*edit->pending)) {
+          const auto parsed = toml::parse("items = " + aggregate->toml);
+          if (const auto* array = parsed["items"].as_array()) {
+            QStringList items;
+            for (const auto& item : *array) {
+              items.append(QString::fromStdString(item.value_or(std::string{})));
+            }
+            desired[field.property] = items;
+          }
+        } else {
+          desired[field.property] = variant(*edit->pending);
+        }
       }
       if (!field.enabled_property.isEmpty()) {
         desired[field.enabled_property] = edit->pending.has_value();

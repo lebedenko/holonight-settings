@@ -17,6 +17,15 @@ Config::DocumentSchema preferencesSchema() {
 std::vector<DocumentEditSession::Field> shellFields() {
   using Field = DocumentEditSession::Field;
   std::vector<Field> result{
+      Field{.property = "barOrder", .key = {"bar", "order"}, .label = {}},
+      Field{.property = "barFillWidth", .key = {"bar", "fill_width"}, .label = {}},
+      Field{.property = "logoEnabled", .key = {"bar", "logo", "enabled"}, .label = {}},
+      Field{.property = "workspacesEnabled", .key = {"bar", "workspaces", "enabled"}, .label = {}},
+      Field{.property = "activeWindowEnabled", .key = {"bar", "active_window", "enabled"}, .label = {}},
+      Field{.property = "playerEnabled", .key = {"bar", "player", "enabled"}, .label = {}},
+      Field{.property = "statusesEnabled", .key = {"bar", "statuses", "enabled"}, .label = {}},
+      Field{.property = "systemTrayEnabled", .key = {"bar", "systemtray", "enabled"}, .label = {}},
+      Field{.property = "clockEnabled", .key = {"bar", "clock", "enabled"}, .label = {}},
       Field{.property = "taskbarEnabled", .key = {"bar", "taskbar", "enabled"}, .label = {}},
       Field{.property = "taskbarGrouped", .key = {"bar", "taskbar", "grouped"}, .label = {}},
       Field{.property = "windowOverviewAccess", .key = {"bar", "taskbar", "overview_access"}, .label = {}},

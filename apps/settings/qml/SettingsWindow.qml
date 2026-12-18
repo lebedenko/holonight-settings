@@ -105,6 +105,7 @@ HnApplicationWindow {
                 spacing: 0
 
                 ContentStack {
+                    onPageRequested: key => root.currentPage = key
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     appearanceModel: root.appearanceModel

@@ -4,6 +4,49 @@
 #include <cmath>
 
 ShellSettingsEditModel::ShellSettingsEditModel(QObject* parent) : QObject(parent) {}
+QStringList ShellSettingsEditModel::barOrder() const { return current_.bar.order; }
+QString ShellSettingsEditModel::barFillWidth() const { return current_.bar.fill_width; }
+void ShellSettingsEditModel::setbarOrder(QStringList order) {
+  if (order == current_.bar.order ||
+      !std::is_permutation(order.begin(), order.end(), current_.bar.order.begin(), current_.bar.order.end()))
+    return;
+  const bool dirty = isDirty();
+  current_.bar.order = std::move(order);
+  changed(&ShellSettingsEditModel::barOrderChanged, dirty);
+}
+void ShellSettingsEditModel::setbarFillWidth(QString target) {
+  if (target == current_.bar.fill_width || !fillTargets().contains(target)) return;
+  const bool dirty = isDirty();
+  current_.bar.fill_width = std::move(target);
+  changed(&ShellSettingsEditModel::barFillWidthChanged, dirty);
+}
+void ShellSettingsEditModel::resetBarLayout() {
+  if (!document_) return;
+  for (const auto* property :
+       {"barOrder", "barFillWidth", "logoEnabled", "workspacesEnabled", "activeWindowEnabled", "playerEnabled",
+        "statusesEnabled", "systemTrayEnabled", "clockEnabled", "taskbarEnabled", "weatherShowInBar"})
+    document_->reset(property);
+}
+
+#define SECTION_SWITCH(name, id)                                                            \
+  bool ShellSettingsEditModel::name() const { return !current_.bar.disabled.contains(id); } \
+  void ShellSettingsEditModel::set##name(bool enabled) {                                    \
+    if (enabled == name()) return;                                                          \
+    const bool dirty = isDirty();                                                           \
+    if (enabled)                                                                            \
+      current_.bar.disabled.removeAll(id);                                                  \
+    else                                                                                    \
+      current_.bar.disabled.append(id);                                                     \
+    changed(&ShellSettingsEditModel::name##Changed, dirty);                                 \
+  }
+SECTION_SWITCH(logoEnabled, "logo")
+SECTION_SWITCH(workspacesEnabled, "workspaces")
+SECTION_SWITCH(activeWindowEnabled, "active_window")
+SECTION_SWITCH(playerEnabled, "player")
+SECTION_SWITCH(statusesEnabled, "statuses")
+SECTION_SWITCH(systemTrayEnabled, "systemtray")
+SECTION_SWITCH(clockEnabled, "clock")
+#undef SECTION_SWITCH
 bool ShellSettingsEditModel::taskbarEnabled() const { return current_.taskbar.enabled; }
 bool ShellSettingsEditModel::taskbarGrouped() const { return current_.taskbar.grouped; }
 bool ShellSettingsEditModel::windowOverviewAccess() const { return current_.taskbar.overview_access; }
@@ -105,6 +148,15 @@ void ShellSettingsEditModel::load(const HoloNight::ShellConfig::ProductConfig& v
   const bool dirty = isDirty();
   current_ = value;
   snapshot_ = value;
+  emit barOrderChanged();
+  emit barFillWidthChanged();
+  emit logoEnabledChanged();
+  emit workspacesEnabledChanged();
+  emit activeWindowEnabledChanged();
+  emit playerEnabledChanged();
+  emit statusesEnabledChanged();
+  emit systemTrayEnabledChanged();
+  emit clockEnabledChanged();
   emit taskbarEnabledChanged();
   emit taskbarGroupedChanged();
   emit windowOverviewAccessChanged();

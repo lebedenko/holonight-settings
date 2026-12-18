@@ -395,29 +395,6 @@ Flickable {
                 Layout.fillWidth: true
 
                 HnSettingsRow {
-                    id: weatherShowInBarRow
-
-                    objectName: "weatherShowInBarRow"
-                    titleText: qsTr("Show in bar")
-                    descriptionText: qsTr("Show weather module in the top bar")
-                    sizeRole: HnControlSize.Hero
-                    stacked: false
-                    dividerVisible: true
-                    contentHorizontalPadding: root.rowHorizontalPadding
-                    Layout.fillWidth: true
-
-                    control: Component {
-                        Controls.Switch {
-                            id: weatherShowInBarSwitch
-
-                            objectName: "weatherShowInBarSwitch"
-                            checked: root.editModel.weatherShowInBar
-                            onClicked: root.editModel.weatherShowInBar = checked
-                        }
-                    }
-                }
-
-                HnSettingsRow {
                     id: weatherCompactModeRow
 
                     objectName: "weatherCompactModeRow"

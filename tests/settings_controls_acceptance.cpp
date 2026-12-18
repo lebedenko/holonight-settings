@@ -364,11 +364,14 @@ void verify(QQuickWindow* window) {
   if (!labwc) {
     auto* bar = objectProperty(stack, "currentItem");
     auto* general = named(window, "generalSectionFrame");
-    require(bar->property("contentHeight").toReal() < general->property("height").toReal() + 160,
+    require(bar->property("contentHeight").toReal() < general->property("height").toReal() +
+                                                          named(window, "sectionsFrame")->property("height").toReal() +
+                                                          240,
             "Hidden section retained layout space");
   }
   set(named(window, "barOverrides"), "expanded", true);
   require(QTest::qWaitFor([&] { return visible("override-trayMaxItems"); }), "Common override unavailable");
+  require(visible("override-weatherShowInBar"), "Weather visibility override missing from Bar");
   require(visible("override-workspaceCount") == supported, "Workspace override applicability");
   for (const auto* name : {
            "override-taskbarEnabled",
@@ -380,6 +383,34 @@ void verify(QQuickWindow* window) {
   }
   set(named(window, "barOverrides"), "expanded", false);
   require(!shell->property("isDirty").toBool(), "Visibility filtering staged a shell edit");
+  const auto order = [&] { return shell->property("barOrder").toStringList(); };
+  const auto initial = order();
+  click(window, named(window, "logoEnabledSwitch"));
+  require(!shell->property("logoEnabled").toBool(), "Logo visibility was not staged");
+  auto* down = qobject_cast<QQuickItem*>(named(window, "barDown-logo"));
+  down->forceActiveFocus();
+  QTest::keyClick(window, Qt::Key_Space);
+  require(order().at(1) == "logo", "Keyboard reorder of a hidden section");
+  const auto center = [&](const char* name) {
+    auto* item = qobject_cast<QQuickItem*>(named(window, name));
+    return item->mapToScene(item->boundingRect().center()).toPoint();
+  };
+  const auto source = center("barDrag-logo");
+  const auto destination = center("barDrag-active_window");
+  QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, source);
+  QTest::mouseMove(window, destination, 20);
+  QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, destination);
+  require(order().at(3) == "logo" && (labwc || order().at(2) == "taskbar"), "Drag reorder or hidden taskbar slot");
+  invoke(named(window, "barFill-spacer"), "click");
+  require(shell->property("barFillWidth").toString() == "spacer" &&
+              !named(window, "barFill-active_window")->property("checked").toBool(),
+          "Exclusive fill selection");
+  invoke(named(window, "weatherShowInBarSwitch"), "click");
+  require(!shell->property("weatherShowInBar").toBool(), "Bar weather switch");
+  invoke(named(window, "resetBarLayout"), "click");
+  require(order() == initial && shell->property("logoEnabled").toBool() &&
+              shell->property("weatherShowInBar").toBool() && !shell->property("isDirty").toBool(),
+          "Reset bar layout");
   auto* workspace_slider = named(window, "workspaceCountSlider");
   origin(workspace_slider, style + "Slider.qml");
   set(shell, "workspaceCount", 8);
@@ -388,6 +419,8 @@ void verify(QQuickWindow* window) {
   invoke(workspace_slider, "moved");
   require(shell->property("workspaceCount").toInt() == 7, "Workspace editor binding");
 
+  invoke(named(window, "configureBarWeather"), "click");
+  require(window->property("currentPage").toString() == "weather", "Weather link did not navigate");
   auto* weather = page("weather");
   require(QMetaObject::invokeMethod(shell, "selectWeatherProvider", Q_ARG(QString, QStringLiteral("open-meteo"))),
           "Select provider before weather controls");

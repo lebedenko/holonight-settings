@@ -7,6 +7,7 @@ import Holonight.Controls
 
 Item {
     id: root
+    signal pageRequested(string key)
 
     required property SettingsSessionContext sessionContext
     required property AppearanceEditModel appearanceModel
@@ -81,8 +82,10 @@ Item {
         if (pageKey === "bluetooth")
             properties.bluetoothController = root.bluetoothController;
 
-        if (pageKey === "bar")
+        if (pageKey === "bar") {
             properties.sessionContext = root.sessionContext;
+            properties.openWeather = () => root.pageRequested("weather");
+        }
 
         return properties;
     }

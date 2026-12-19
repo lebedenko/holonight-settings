@@ -15,6 +15,16 @@ class ShellSettingsEditModel : public QObject {
 #define SHELL_PROPERTY(type, name) Q_PROPERTY(type name READ name WRITE set##name NOTIFY name##Changed)
   SHELL_PROPERTY(QString, navigationStyle)
   SHELL_PROPERTY(QStringList, barOrder)
+  SHELL_PROPERTY(QStringList, statusOrder)
+  SHELL_PROPERTY(bool, statusPackageUpdatesEnabled)
+  SHELL_PROPERTY(bool, statusNetworkEnabled)
+  SHELL_PROPERTY(bool, statusBluetoothEnabled)
+  SHELL_PROPERTY(bool, statusStorageEnabled)
+  SHELL_PROPERTY(bool, statusHeadsetEnabled)
+  SHELL_PROPERTY(bool, statusAudioEnabled)
+  SHELL_PROPERTY(bool, statusBatteryEnabled)
+  SHELL_PROPERTY(bool, statusNotificationsEnabled)
+  SHELL_PROPERTY(bool, statusKeyboardLayoutEnabled)
   SHELL_PROPERTY(QString, barFillWidth)
   SHELL_PROPERTY(bool, logoEnabled)
   SHELL_PROPERTY(bool, workspacesEnabled)
@@ -57,6 +67,16 @@ class ShellSettingsEditModel : public QObject {
   void set##name(type value);
   SHELL_ACCESSORS(QString, navigationStyle)
   SHELL_ACCESSORS(QStringList, barOrder)
+  SHELL_ACCESSORS(QStringList, statusOrder)
+  SHELL_ACCESSORS(bool, statusPackageUpdatesEnabled)
+  SHELL_ACCESSORS(bool, statusNetworkEnabled)
+  SHELL_ACCESSORS(bool, statusBluetoothEnabled)
+  SHELL_ACCESSORS(bool, statusStorageEnabled)
+  SHELL_ACCESSORS(bool, statusHeadsetEnabled)
+  SHELL_ACCESSORS(bool, statusAudioEnabled)
+  SHELL_ACCESSORS(bool, statusBatteryEnabled)
+  SHELL_ACCESSORS(bool, statusNotificationsEnabled)
+  SHELL_ACCESSORS(bool, statusKeyboardLayoutEnabled)
   SHELL_ACCESSORS(QString, barFillWidth)
   SHELL_ACCESSORS(bool, logoEnabled)
   SHELL_ACCESSORS(bool, workspacesEnabled)
@@ -96,6 +116,7 @@ class ShellSettingsEditModel : public QObject {
   void load(const HoloNight::ShellConfig::ProductConfig& value);
   void markSaved();
   Q_INVOKABLE void resetBarLayout();
+  Q_INVOKABLE void resetStatuses();
   Q_PROPERTY(QStringList fillTargets READ fillTargets CONSTANT)
   QStringList fillTargets() const { return HoloNight::ShellConfig::BarLayoutConfig::fillTargets(); }
   Q_INVOKABLE void selectWeatherProvider(QString provider);
@@ -107,6 +128,16 @@ class ShellSettingsEditModel : public QObject {
 #define SHELL_SIGNAL(name) void name##Changed();
   SHELL_SIGNAL(navigationStyle)
   SHELL_SIGNAL(barOrder)
+  SHELL_SIGNAL(statusOrder)
+  SHELL_SIGNAL(statusPackageUpdatesEnabled)
+  SHELL_SIGNAL(statusNetworkEnabled)
+  SHELL_SIGNAL(statusBluetoothEnabled)
+  SHELL_SIGNAL(statusStorageEnabled)
+  SHELL_SIGNAL(statusHeadsetEnabled)
+  SHELL_SIGNAL(statusAudioEnabled)
+  SHELL_SIGNAL(statusBatteryEnabled)
+  SHELL_SIGNAL(statusNotificationsEnabled)
+  SHELL_SIGNAL(statusKeyboardLayoutEnabled)
   SHELL_SIGNAL(barFillWidth)
   SHELL_SIGNAL(logoEnabled)
   SHELL_SIGNAL(workspacesEnabled)

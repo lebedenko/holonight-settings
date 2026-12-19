@@ -14,3 +14,9 @@ preview, conflict resolution, Save and Discard also cover reordering.
 The configuration document tests cover conflicts, reset, provider independence
 and preservation of other preferences. Controls acceptance exercises keyboard
 and pointer moves, visibility, fill choice and reset across compositor profiles.
+
+The section and status lists share reorder controls. Each list owns its drag
+target and emits a permutation of its own keys. Expansion belongs to the
+section list so moving Statuses retains it. The nested list always includes
+all nine widgets. Each switch has a separate document field, and Reset
+statuses clears only the widget order and switches.

@@ -14,6 +14,24 @@ void ShellSettingsEditModel::setbarOrder(QStringList order) {
   current_.bar.order = std::move(order);
   changed(&ShellSettingsEditModel::barOrderChanged, dirty);
 }
+QStringList ShellSettingsEditModel::statusOrder() const { return current_.bar.status_order; }
+void ShellSettingsEditModel::setstatusOrder(QStringList order) {
+  if (order == current_.bar.status_order ||
+      !std::is_permutation(order.begin(), order.end(), current_.bar.status_order.begin(),
+                           current_.bar.status_order.end()))
+    return;
+  const bool dirty = isDirty();
+  current_.bar.status_order = std::move(order);
+  changed(&ShellSettingsEditModel::statusOrderChanged, dirty);
+}
+void ShellSettingsEditModel::resetStatuses() {
+  if (!document_) return;
+  for (const auto* property :
+       {"statusOrder", "statusPackageUpdatesEnabled", "statusNetworkEnabled", "statusBluetoothEnabled",
+        "statusStorageEnabled", "statusHeadsetEnabled", "statusAudioEnabled", "statusBatteryEnabled",
+        "statusNotificationsEnabled", "statusKeyboardLayoutEnabled"})
+    document_->reset(property);
+}
 void ShellSettingsEditModel::setbarFillWidth(QString target) {
   if (target == current_.bar.fill_width || !fillTargets().contains(target)) return;
   const bool dirty = isDirty();
@@ -28,24 +46,33 @@ void ShellSettingsEditModel::resetBarLayout() {
     document_->reset(property);
 }
 
-#define SECTION_SWITCH(name, id)                                                            \
-  bool ShellSettingsEditModel::name() const { return !current_.bar.disabled.contains(id); } \
-  void ShellSettingsEditModel::set##name(bool enabled) {                                    \
-    if (enabled == name()) return;                                                          \
-    const bool dirty = isDirty();                                                           \
-    if (enabled)                                                                            \
-      current_.bar.disabled.removeAll(id);                                                  \
-    else                                                                                    \
-      current_.bar.disabled.append(id);                                                     \
-    changed(&ShellSettingsEditModel::name##Changed, dirty);                                 \
+#define SECTION_SWITCH(name, id, member)                                                  \
+  bool ShellSettingsEditModel::name() const { return !current_.bar.member.contains(id); } \
+  void ShellSettingsEditModel::set##name(bool enabled) {                                  \
+    if (enabled == name()) return;                                                        \
+    const bool dirty = isDirty();                                                         \
+    if (enabled)                                                                          \
+      current_.bar.member.removeAll(id);                                                  \
+    else                                                                                  \
+      current_.bar.member.append(id);                                                     \
+    changed(&ShellSettingsEditModel::name##Changed, dirty);                               \
   }
-SECTION_SWITCH(logoEnabled, "logo")
-SECTION_SWITCH(workspacesEnabled, "workspaces")
-SECTION_SWITCH(activeWindowEnabled, "active_window")
-SECTION_SWITCH(playerEnabled, "player")
-SECTION_SWITCH(statusesEnabled, "statuses")
-SECTION_SWITCH(systemTrayEnabled, "systemtray")
-SECTION_SWITCH(clockEnabled, "clock")
+SECTION_SWITCH(logoEnabled, "logo", disabled)
+SECTION_SWITCH(workspacesEnabled, "workspaces", disabled)
+SECTION_SWITCH(activeWindowEnabled, "active_window", disabled)
+SECTION_SWITCH(playerEnabled, "player", disabled)
+SECTION_SWITCH(statusesEnabled, "statuses", disabled)
+SECTION_SWITCH(systemTrayEnabled, "systemtray", disabled)
+SECTION_SWITCH(clockEnabled, "clock", disabled)
+SECTION_SWITCH(statusPackageUpdatesEnabled, "package_updates", disabled_statuses)
+SECTION_SWITCH(statusNetworkEnabled, "network", disabled_statuses)
+SECTION_SWITCH(statusBluetoothEnabled, "bluetooth", disabled_statuses)
+SECTION_SWITCH(statusStorageEnabled, "storage", disabled_statuses)
+SECTION_SWITCH(statusHeadsetEnabled, "headset", disabled_statuses)
+SECTION_SWITCH(statusAudioEnabled, "audio", disabled_statuses)
+SECTION_SWITCH(statusBatteryEnabled, "battery", disabled_statuses)
+SECTION_SWITCH(statusNotificationsEnabled, "notifications", disabled_statuses)
+SECTION_SWITCH(statusKeyboardLayoutEnabled, "keyboard_layout", disabled_statuses)
 #undef SECTION_SWITCH
 bool ShellSettingsEditModel::taskbarEnabled() const { return current_.taskbar.enabled; }
 bool ShellSettingsEditModel::taskbarGrouped() const { return current_.taskbar.grouped; }
@@ -149,6 +176,16 @@ void ShellSettingsEditModel::load(const HoloNight::ShellConfig::ProductConfig& v
   current_ = value;
   snapshot_ = value;
   emit barOrderChanged();
+  emit statusOrderChanged();
+  emit statusPackageUpdatesEnabledChanged();
+  emit statusNetworkEnabledChanged();
+  emit statusBluetoothEnabledChanged();
+  emit statusStorageEnabledChanged();
+  emit statusHeadsetEnabledChanged();
+  emit statusAudioEnabledChanged();
+  emit statusBatteryEnabledChanged();
+  emit statusNotificationsEnabledChanged();
+  emit statusKeyboardLayoutEnabledChanged();
   emit barFillWidthChanged();
   emit logoEnabledChanged();
   emit workspacesEnabledChanged();

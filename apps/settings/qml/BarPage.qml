@@ -58,6 +58,157 @@ Flickable {
         }
     }
 
+    component OrderRows: Repeater {
+        id: rows
+        required property ShellSettingsEditModel editModel
+        required property var keys
+        required property var entries
+        property bool nested: false
+        property bool expanded: false
+        property Component details
+        property int targetIndex: -1
+        signal configureWeather()
+        signal reordered(var order)
+
+        function move(from: int, to: int) {
+            if (from === to || to < 0 || to >= keys.length)
+                return
+            const moved = keys.slice()
+            moved.splice(to, 0, moved.splice(from, 1)[0])
+            reordered(moved)
+        }
+
+        model: nested ? keys.length : editModel.barOrder.length
+        delegate: ColumnLayout {
+            id: row
+            required property int index
+            readonly property string key: rows.keys[index] ?? "taskbar"
+            visible: index < rows.keys.length
+            readonly property var entry: rows.entries[key]
+            objectName: "barRow-" + key
+            Layout.fillWidth: true
+            Layout.topMargin: 6
+            Layout.bottomMargin: 6
+            spacing: 6
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                HnLabel {
+                    rawText: rows.targetIndex === row.index ? "➜" : "⠿"
+                    Layout.preferredWidth: 24
+                    Layout.fillHeight: true
+                    verticalAlignment: Text.AlignVCenter
+                    MouseArea {
+                        objectName: "barDrag-" + row.key
+                        anchors.fill: parent
+                        preventStealing: true
+                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                        onPositionChanged: mouse => {
+                            for (let i = 0; i < rows.keys.length; ++i) {
+                                const item = rows.itemAt(i)
+                                if (mapToItem(item, mouse.x, mouse.y).y <= item.height + 6) {
+                                    rows.targetIndex = i
+                                    return
+                                }
+                            }
+                            rows.targetIndex = rows.keys.length - 1
+                        }
+                        onCanceled: rows.targetIndex = -1
+                        onReleased: {
+                            rows.move(row.index, rows.targetIndex)
+                            rows.targetIndex = -1
+                        }
+                    }
+                }
+                Controls.Button {
+                    objectName: "barUp-" + row.key
+                    text: "↑"
+                    Accessible.name: qsTr("Move %1 up").arg(row.entry[0])
+                    enabled: row.index > 0
+                    Layout.preferredWidth: 36
+                    onClicked: rows.move(row.index, row.index - 1)
+                }
+                Controls.Button {
+                    objectName: "barDown-" + row.key
+                    text: "↓"
+                    Accessible.name: qsTr("Move %1 down").arg(row.entry[0])
+                    enabled: row.index < rows.keys.length - 1
+                    Layout.preferredWidth: 36
+                    onClicked: rows.move(row.index, row.index + 1)
+                }
+                Controls.Button {
+                    visible: row.key === "statuses"
+                    objectName: visible ? "expandStatuses" : ""
+                    text: rows.expanded ? "▾" : "▸"
+                    Accessible.name: rows.expanded ? qsTr("Collapse statuses") : qsTr("Expand statuses")
+                    flat: true
+                    Layout.preferredWidth: 32
+                    onClicked: rows.expanded = !rows.expanded
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    HnLabel { rawText: row.entry[0]; Layout.fillWidth: true }
+                    HnLabel {
+                        visible: row.entry[1] !== ""
+                        rawText: row.entry[1]
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        opacity: 0.75
+                    }
+                    Controls.Button {
+                        visible: row.key === "weather"
+                        flat: true
+                        objectName: row.key === "weather" ? "configureBarWeather" : ""
+                        text: qsTr("Configure weather")
+                        onClicked: rows.configureWeather()
+                    }
+                }
+                Item {
+                    Layout.preferredWidth: 84
+                    visible: !rows.nested
+                    implicitHeight: fillRadio.implicitHeight
+                    Controls.RadioButton {
+                        id: fillRadio
+                        objectName: "barFill-" + row.key
+                        anchors.centerIn: parent
+                        visible: rows.editModel.fillTargets.includes(row.key)
+                        Accessible.name: qsTr("Fill width with %1").arg(row.entry[0])
+                        checked: rows.editModel.barFillWidth === row.key
+                        onClicked: rows.editModel.barFillWidth = row.key
+                    }
+                }
+                Item {
+                    Layout.preferredWidth: 84
+                    implicitHeight: toggle.implicitHeight
+                    Controls.Switch {
+                        id: toggle
+                        objectName: row.entry[2] + "Switch"
+                        anchors.centerIn: parent
+                        visible: row.key !== "spacer"
+                        Accessible.name: row.entry[0]
+                        checked: row.key !== "spacer" && rows.editModel[row.entry[2]]
+                        onToggled: rows.editModel[row.entry[2]] = checked
+                    }
+                    HnLabel {
+                        anchors.centerIn: parent
+                        visible: row.key === "spacer"
+                        rawText: qsTr("Automatic")
+                    }
+                }
+            }
+            Loader {
+                Layout.fillWidth: true
+                Layout.leftMargin: 32
+                active: row.key === "statuses" && rows.expanded
+                visible: active
+                sourceComponent: rows.details
+            }
+        }
+    }
+
     Item {
         id: barContent
 
@@ -103,17 +254,6 @@ Flickable {
                 })
                 readonly property bool hasTaskbar: root.sessionContext.isApplicable("taskbarEnabled")
                 readonly property var keys: root.editModel.barOrder.filter(key => hasTaskbar || key !== "taskbar")
-                property int targetIndex: -1
-
-                function move(from: int, to: int) {
-                    if (from === to || to < 0 || to >= keys.length)
-                        return
-                    const moved = keys.slice()
-                    moved.splice(to, 0, moved.splice(from, 1)[0])
-                    // Preserve the labwc slot when editing from another compositor.
-                    root.editModel.barOrder = root.editModel.barOrder.map(key =>
-                        key === "taskbar" && !hasTaskbar ? key : moved.shift())
-                }
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -123,114 +263,49 @@ Flickable {
                     HnLabel { rawText: qsTr("Enabled"); Layout.preferredWidth: 84; horizontalAlignment: Text.AlignHCenter }
                 }
 
-                Repeater {
-                    id: rows
-                    model: root.editModel.barOrder.length
-                    delegate: RowLayout {
-                        id: row
-                        required property int index
-                        readonly property string key: sections.keys[index] ?? "taskbar"
-                        readonly property var entry: sections.entries[key]
-                        visible: index < sections.keys.length
-                        objectName: "barRow-" + key
-                        Layout.fillWidth: true
-                        Layout.leftMargin: root.rowHorizontalPadding
-                        Layout.rightMargin: root.rowHorizontalPadding
-                        Layout.topMargin: 6
-                        Layout.bottomMargin: 6
-                        spacing: 4
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: root.rowHorizontalPadding
+                    Layout.rightMargin: root.rowHorizontalPadding
+                    spacing: 0
 
-                        HnLabel {
-                            rawText: sections.targetIndex === row.index ? "➜" : "⠿"
-                            Layout.preferredWidth: 24
-                            Layout.fillHeight: true
-                            verticalAlignment: Text.AlignVCenter
-                            MouseArea {
-                                objectName: "barDrag-" + row.key
-                                anchors.fill: parent
-                                preventStealing: true
-                                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                onPositionChanged: mouse => {
-                                    for (let i = 0; i < sections.keys.length; ++i) {
-                                        const item = rows.itemAt(i)
-                                        if (mapToItem(item, mouse.x, mouse.y).y <= item.height + 6) {
-                                            sections.targetIndex = i
-                                            return
-                                        }
-                                    }
-                                    sections.targetIndex = sections.keys.length - 1
+                    OrderRows {
+                        editModel: root.editModel
+                        keys: sections.keys
+                        entries: sections.entries
+                        onConfigureWeather: root.openWeather()
+                        onReordered: moved => {
+                            // Preserve the labwc slot when editing from another compositor.
+                            root.editModel.barOrder = root.editModel.barOrder.map(key =>
+                                key === "taskbar" && !sections.hasTaskbar ? key : moved.shift())
+                        }
+                        details: Component {
+                            ColumnLayout {
+                                spacing: 0
+                                OrderRows {
+                                    editModel: root.editModel
+                                    nested: true
+                                    keys: root.editModel.statusOrder
+                                    entries: ({
+                                        package_updates: [qsTr("Package updates"), "", "statusPackageUpdatesEnabled"],
+                                        network: [qsTr("Network"), "", "statusNetworkEnabled"],
+                                        bluetooth: [qsTr("Bluetooth"), "", "statusBluetoothEnabled"],
+                                        storage: [qsTr("Storage"), "", "statusStorageEnabled"],
+                                        headset: [qsTr("Headset"), "", "statusHeadsetEnabled"],
+                                        audio: [qsTr("Audio"), "", "statusAudioEnabled"],
+                                        battery: [qsTr("Battery"), "", "statusBatteryEnabled"],
+                                        notifications: [qsTr("Notifications"), "", "statusNotificationsEnabled"],
+                                        keyboard_layout: [qsTr("Keyboard layout"), "", "statusKeyboardLayoutEnabled"]
+                                    })
+                                    onReordered: moved => root.editModel.statusOrder = moved
                                 }
-                                onCanceled: sections.targetIndex = -1
-                                onReleased: {
-                                    sections.move(row.index, sections.targetIndex)
-                                    sections.targetIndex = -1
+                                Controls.Button {
+                                    objectName: "resetStatuses"
+                                    text: qsTr("Reset statuses")
+                                    Layout.topMargin: 6
+                                    Layout.bottomMargin: 6
+                                    onClicked: root.editModel.resetStatuses()
                                 }
-                            }
-                        }
-                        Controls.Button {
-                            objectName: "barUp-" + row.key
-                            text: "↑"
-                            Accessible.name: qsTr("Move %1 up").arg(row.entry[0])
-                            enabled: row.index > 0
-                            Layout.preferredWidth: 36
-                            onClicked: sections.move(row.index, row.index - 1)
-                        }
-                        Controls.Button {
-                            objectName: "barDown-" + row.key
-                            text: "↓"
-                            Accessible.name: qsTr("Move %1 down").arg(row.entry[0])
-                            enabled: row.index < sections.keys.length - 1
-                            Layout.preferredWidth: 36
-                            onClicked: sections.move(row.index, row.index + 1)
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            HnLabel { rawText: row.entry[0]; Layout.fillWidth: true }
-                            HnLabel {
-                                visible: row.entry[1] !== ""
-                                rawText: row.entry[1]
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                opacity: 0.75
-                            }
-                            Controls.Button {
-                                visible: row.key === "weather"
-                                flat: true
-                                objectName: row.key === "weather" ? "configureBarWeather" : ""
-                                text: qsTr("Configure weather")
-                                onClicked: root.openWeather()
-                            }
-                        }
-                        Item {
-                            Layout.preferredWidth: 84
-                            implicitHeight: fillRadio.implicitHeight
-                            Controls.RadioButton {
-                                id: fillRadio
-                                objectName: "barFill-" + row.key
-                                anchors.centerIn: parent
-                                visible: root.editModel.fillTargets.includes(row.key)
-                                Accessible.name: qsTr("Fill width with %1").arg(row.entry[0])
-                                checked: root.editModel.barFillWidth === row.key
-                                onClicked: root.editModel.barFillWidth = row.key
-                            }
-                        }
-                        Item {
-                            Layout.preferredWidth: 84
-                            implicitHeight: toggle.implicitHeight
-                            Controls.Switch {
-                                id: toggle
-                                objectName: row.entry[2] + "Switch"
-                                anchors.centerIn: parent
-                                visible: row.key !== "spacer"
-                                Accessible.name: row.entry[0]
-                                checked: visible && root.editModel[row.entry[2]]
-                                onToggled: root.editModel[row.entry[2]] = checked
-                            }
-                            HnLabel {
-                                anchors.centerIn: parent
-                                visible: row.key === "spacer"
-                                rawText: qsTr("Automatic")
                             }
                         }
                     }

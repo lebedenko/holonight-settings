@@ -495,6 +495,39 @@ TEST(ConfigurationDocuments, WeatherProviderSwitchPreservesExplicitPreferencesAn
   }
 }
 
+TEST(ConfigurationDocuments, StatusPreferencesSaveDiscardAndResetIndependently) {
+  QTemporaryDir dir;
+  ShellSettingsEditModel model;
+  ShellConfigFileService files(&model, dir.filePath("config.toml"));
+  ASSERT_TRUE(files.load());
+  const auto defaults = model.statusOrder();
+  ASSERT_EQ(defaults.size(), 9);
+  model.setstatusOrder({"audio"});
+  EXPECT_EQ(model.statusOrder(), defaults);
+  auto order = defaults;
+  order.move(5, 0);
+  model.setstatusesEnabled(false);
+  model.setstatusOrder(order);
+  model.setstatusBluetoothEnabled(false);
+  ASSERT_EQ(files.save(), ShellConfigFileService::SaveResult::Success) << files.error().toStdString();
+  model.resetStatuses();
+  EXPECT_FALSE(model.statusesEnabled());
+  EXPECT_TRUE(model.statusBluetoothEnabled());
+  EXPECT_EQ(model.statusOrder(), defaults);
+  ASSERT_TRUE(model.document()->reload(true));
+  EXPECT_EQ(model.statusOrder(), order);
+  EXPECT_FALSE(model.statusBluetoothEnabled());
+  model.resetBarLayout();
+  EXPECT_TRUE(model.statusesEnabled());
+  EXPECT_FALSE(model.statusBluetoothEnabled());
+  EXPECT_EQ(model.statusOrder(), order);
+  model.resetStatuses();
+  ASSERT_EQ(files.save(), ShellConfigFileService::SaveResult::Success);
+  ASSERT_TRUE(files.load());
+  EXPECT_EQ(model.statusOrder(), defaults);
+  EXPECT_TRUE(model.statusBluetoothEnabled());
+}
+
 TEST(ConfigurationDocuments, FirstBarSaveAndResetKeepGeneralPreferences) {
   QTemporaryDir dir;
   const auto path = dir.filePath("config.toml");

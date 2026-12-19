@@ -58,6 +58,10 @@ or Spacer. Spacer takes over while the selected section is unavailable.
 **Reset layout** restores order, visibility and fill preferences. Use **Save**
 to apply the layout on every monitor or **Discard** to abandon pending changes.
 
+Expand **Statuses** to reorder or hide individual widgets, even when the
+section is disabled or a device is disconnected. **Reset statuses** restores
+the nine widget switches and their order. **Reset layout** leaves them intact.
+
 Weather appears by default once data is available. Turn it off under **Bar**
 to hide it without changing the provider. **Configure weather** opens the
 Weather page. Switching providers preserves the bar preference.

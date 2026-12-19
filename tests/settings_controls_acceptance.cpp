@@ -411,6 +411,43 @@ void verify(QQuickWindow* window) {
   require(order() == initial && shell->property("logoEnabled").toBool() &&
               shell->property("weatherShowInBar").toBool() && !shell->property("isDirty").toBool(),
           "Reset bar layout");
+  const auto statuses = [&] { return shell->property("statusOrder").toStringList(); };
+  const auto defaults = statuses();
+  require(defaults.size() == 9 && named(window, "expandStatuses")->property("text") == "▸", "Collapsed statuses");
+  invoke(named(window, "statusesEnabledSwitch"), "click");
+  invoke(named(window, "expandStatuses"), "click");
+  invoke(named(window, "statusBatteryEnabledSwitch"), "click");
+  require(!shell->property("statusesEnabled").toBool() && !shell->property("statusBatteryEnabled").toBool(),
+          "Edit widgets in disabled section");
+  auto* status_down = qobject_cast<QQuickItem*>(named(window, "barDown-package_updates"));
+  status_down->forceActiveFocus();
+  QTest::keyClick(window, Qt::Key_Space);
+  require(statuses().at(1) == "package_updates", "Keyboard status reorder");
+  auto* bar_page = objectProperty(stack, "currentItem");
+  auto* handle = qobject_cast<QQuickItem*>(named(window, "barDrag-network"));
+  require(QTest::qWaitFor(
+              [&] { return handle->height() > 0 && center("barDrag-bluetooth").y() > center("barDrag-network").y(); }),
+          "Widget geometry");
+  set(bar_page, "contentY", center("barDrag-network").y() - window->height() / 2);
+  const auto start = center("barDrag-network");
+  const auto end = center("barDrag-bluetooth");
+  QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+  QTest::mouseMove(window, end, 20);
+  QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
+  require(statuses().at(2) == "network" && order() == initial, "Nested drag changed wrong group");
+  const auto moved = statuses();
+  invoke(named(window, "barUp-statuses"), "click");
+  require(order().indexOf("statuses") == initial.indexOf("statuses") - 1, "Move expanded section");
+  require(statuses() == moved, "Parent move reordered widgets");
+  auto* expanded = named(window, "barRow-statuses");
+  require(QTest::qWaitFor([&] { return named(expanded, "resetStatuses")->property("visible").toBool(); }),
+          "Parent move collapsed widgets");
+  invoke(named(window, "resetBarLayout"), "click");
+  require(order() == initial && statuses() == moved, "Layout reset changed status preferences");
+  invoke(named(named(window, "barRow-statuses"), "resetStatuses"), "click");
+  require(statuses() == defaults && !shell->property("isDirty").toBool(), "Reset status preferences");
+  invoke(named(window, "expandStatuses"), "click");
+  set(bar_page, "contentY", 0);
   auto* workspace_slider = named(window, "workspaceCountSlider");
   origin(workspace_slider, style + "Slider.qml");
   set(shell, "workspaceCount", 8);

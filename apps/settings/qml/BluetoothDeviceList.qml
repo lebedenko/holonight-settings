@@ -104,7 +104,8 @@ HnSurfaceFrame {
         }
         Repeater {
             model: rows
-            delegate: Controls.ItemDelegate {
+            delegate: HnListDelegate {
+                currentItemSelects: false
                 id: row
                 required property var record
                 objectName: "bluetoothRow-" + record.id
@@ -113,15 +114,11 @@ HnSurfaceFrame {
                 Accessible.name: record.name
                 highlighted: record.id === root.selectedId
                 onClicked: root.selectDevice(record.id)
-                background: HnSurfaceFrame {
-                    surfaceRole: HnSurfaceRole.Control
-                    borderColor: row.visualFocus || row.highlighted ? HoloniightPalette.borderFocus : "transparent"
-                    fillColor: row.highlighted ? HoloniightPalette.surfaceSelected : row.hovered ? HoloniightPalette.surfaceHover : "transparent"
-                }
                 contentItem: RowLayout {
                     spacing: 14
                     BluetoothDeviceIcon {
                         identifier: row.record.icon
+                        normalColor: row.secondaryForeground
                         size: 32
                     }
                     ColumnLayout {
@@ -131,26 +128,30 @@ HnSurfaceFrame {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             rawText: row.record.name
+                            color: row.contentForeground
                         }
                         BluetoothStatus {
                             visible: !root.nearby
                             Layout.fillWidth: true
                             device: row.record
+                            foregroundOverride: row.selected ? row.contentForeground : undefined
                         }
                         HnLabel {
                             visible: root.nearby && (row.record.busy || row.record.rssi != null)
                             role: HnTypographyRole.Caption
-                            color: HoloniightPalette.textMuted
+                            color: row.mutedForeground
                             rawText: row.record.busy ? qsTr("Working…") : qsTr("%1 dBm").arg(row.record.rssi ?? 0)
                         }
                     }
                     HnIcon {
                         visible: !root.nearby
+                        normalColor: row.secondaryForeground
                         size: 18
                         source: "qrc:/HolonightSettings/settings-navigation/chevron.svg"
                     }
                     Controls.Button {
                         visible: root.nearby
+                        objectName: "bluetoothPair-" + row.record.id
                         text: qsTr("Pair")
                         enabled: root.powered && !row.record.busy
                         Layout.minimumWidth: 84

@@ -37,7 +37,7 @@ Item {
                     implicitWidth: 68
                     implicitHeight: 68
                     fillColor: HoloniightPalette.surfaceSelected
-                    borderColor: HoloniightPalette.borderFocus
+                    borderColor: HoloniightPalette.borderPassive
                     HnIcon {
                         anchors.centerIn: parent
                         source: "qrc:/HolonightSettings/settings-navigation/bluetooth.svg"

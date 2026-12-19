@@ -245,6 +245,47 @@ TEST(BluetoothSettingsUi, SelectionTracksIdentityAndFallsBackToSavedDevices) {
     }));
   };
   verify_layout();
+  const auto find_item = [](auto&& self, QQuickItem* parent, const QString& name) -> QQuickItem* {
+    if (parent->objectName() == name) return parent;
+    for (auto* child : parent->childItems()) {
+      if (auto* found = self(self, child, name)) return found;
+    }
+    return nullptr;
+  };
+  auto* selected = find_item(find_item, item, "bluetoothRow-headset");
+  auto* candidate = find_item(find_item, item, "bluetoothRow-mouse");
+  ASSERT_NE(selected, nullptr);
+  ASSERT_NE(candidate, nullptr);
+  candidate->forceActiveFocus(Qt::TabFocusReason);
+  EXPECT_TRUE(selected->property("selected").toBool());
+  EXPECT_FALSE(candidate->property("selected").toBool());
+  EXPECT_EQ(selection(), "headset");
+  const auto foreground = selected->property("contentForeground");
+  ASSERT_TRUE(foreground.isValid());
+  EXPECT_EQ(selected->property("secondaryForeground"), foreground);
+  EXPECT_EQ(selected->property("mutedForeground"), foreground);
+  QStringList labels;
+  for (auto* child : selected->findChildren<QQuickItem*>()) {
+    const auto text = child->property("rawText").toString();
+    if (child->isVisible() && !text.isEmpty()) {
+      labels.append(text);
+      EXPECT_EQ(child->property("color"), foreground);
+    }
+    if (child->isVisible() && child->property("normalColor").isValid())
+      EXPECT_EQ(child->property("normalColor"), foreground);
+  }
+  EXPECT_TRUE(labels.contains("Connected"));
+  EXPECT_TRUE(labels.contains("72%"));
+  auto* selector = control("bluetoothAdapterSelector");
+  ASSERT_NE(selector, nullptr);
+  selector->forceActiveFocus(Qt::TabFocusReason);
+  const int original = selector->property("currentIndex").toInt();
+  QTest::keyClick(&window, Qt::Key_Space);
+  QTest::keyClick(&window, original == 0 ? Qt::Key_Down : Qt::Key_Up);
+  EXPECT_NE(selector->property("highlightedIndex").toInt(), original);
+  QTest::keyClick(&window, Qt::Key_Escape);
+  EXPECT_EQ(selector->property("currentIndex").toInt(), original);
+  EXPECT_EQ(adapter.selectedId(), "on");
   window.resize(1248, 1024);
   item->setSize(window.size());
   verify_layout();
@@ -290,6 +331,14 @@ TEST(BluetoothSettingsUi, SelectionTracksIdentityAndFallsBackToSavedDevices) {
   adapter.selectAdapter("on");
   ASSERT_TRUE(QMetaObject::invokeMethod(control("bluetoothAdd"), "clicked"));
   EXPECT_TRUE(control("bluetoothScan")->hasActiveFocus());
+  auto* pair = find_item(find_item, item, "bluetoothPair-buds");
+  ASSERT_NE(pair, nullptr);
+  pair->forceActiveFocus(Qt::TabFocusReason);
+  EXPECT_NE(selection(), "buds");
+  ASSERT_TRUE(QMetaObject::invokeMethod(pair, "clicked"));
+  EXPECT_EQ(selection(), "buds");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !backend.calls.empty() && backend.calls.last().targetId == "buds"; }));
+  EXPECT_EQ(backend.calls.last().operation, BluetoothOperation::Pair);
   backend.devices.clear();
   backend.publish();
   EXPECT_TRUE(selection().isEmpty());

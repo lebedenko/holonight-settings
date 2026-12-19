@@ -132,8 +132,9 @@ Item {
 
                 objectName: "navDelegate-" + navDelegate.modelData.key
                 width: ListView.view.width
-                currentItemSelects: !root.searchEnabled
-                keyboardCursor: root.searchEnabled && ListView.isCurrentItem && (search.activeFocus || list.activeFocus) && !checked
+                currentItemSelects: false
+                keyboardCursor: ListView.isCurrentItem && root.HnInputInteraction.keyboardInput
+                                && (list.activeFocus || (root.searchEnabled && search.activeFocus))
                 leftPadding: root.searchEnabled ? 16 : padding
                 sizeRole: HnControlSize.Large
                 readonly property bool startsSection: index === root.sectionIndex
@@ -165,7 +166,7 @@ Item {
                         source: navDelegate.modelData.iconSource || "qrc:/HolonightSettings/settings-navigation/" + navDelegate.modelData.icon + ".svg"
                         rendering: HnIcon.Semantic
                         size: HnMetrics.iconSize(navDelegate.resolvedSizeRole)
-                        iconState: navDelegate.checked ? HnIcon.Active : HnIcon.Normal
+                        normalColor: navDelegate.contentForeground
                     }
                 }
                 onClicked: root.pageRequested(navDelegate.modelData.key)

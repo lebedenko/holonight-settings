@@ -55,7 +55,9 @@ void verifyIcon(QQuickWindow* window, const QString& key, const QString& name) {
   require(QTest::qWaitFor([&] {
             const auto* delegate = findItem(window->contentItem(), delegate_name);
             const auto* icon = delegate ? delegate->property("leadingItem").value<QQuickItem*>() : nullptr;
-            return icon && icon->property("source").toUrl() == QUrl(QStringLiteral("qrc:") + resource);
+            return icon && icon->property("source").toUrl() == QUrl(QStringLiteral("qrc:") + resource) &&
+                   !delegate->property("currentItemSelects").toBool() &&
+                   icon->property("resolvedColor") == delegate->property("contentForeground");
           }),
           qPrintable(QStringLiteral("Missing navigation icon %1 for %2").arg(name, key)));
 }

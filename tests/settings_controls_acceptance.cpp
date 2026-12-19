@@ -250,6 +250,15 @@ void verify(QQuickWindow* window) {
   set(search, "text", QStringLiteral("a"));
   QTest::keyClick(window, Qt::Key_Down);
   require(nav_list->property("currentIndex").toInt() == 1, "Search cursor");
+  auto* candidate = objectProperty(nav_list, "currentItem");
+  require(candidate->property("keyboardCursor").toBool() && !candidate->property("selected").toBool(),
+          "Search candidate should have only the keyboard cursor");
+  QTest::keyClick(window, Qt::Key_Up);
+  auto* active = objectProperty(nav_list, "currentItem");
+  require(active->property("keyboardCursor").toBool() && active->property("selected").toBool(),
+          "Checked page should retain the keyboard cursor");
+  require(objectProperty(active, "leadingItem")->property("resolvedColor") == active->property("contentForeground"),
+          "Checked page icon foreground");
   QTest::keyClick(window, Qt::Key_Escape);
   require(nav_list->property("count").toInt() == pages.size(), "Escape did not restore navigation");
 

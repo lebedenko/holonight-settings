@@ -9,11 +9,11 @@
   },
   {
     "name": "holonight-qt",
-    "revision": "3dc091e7efc75d563a23c29d908e3b9ba13008b4"
+    "revision": "cc5b22b751885bccf176e25fd02a76bae641c107"
   },
   {
     "name": "holonight-shell",
-    "revision": "0dd5c2985e7730cf91598e7a541c264e2eb22923",
+    "revision": "7e7534cc2682e10fe376c647c9924423cc1a8319",
     "subdirectory": "libs/holonight-shell-config"
   },
   {

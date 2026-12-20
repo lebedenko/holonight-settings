@@ -12,6 +12,8 @@ Flickable {
     id: root
 
     required property AppearanceEditModel editModel
+    property LabwcTitlebarModel titlebar: null
+    property SettingsSaveCoordinator saveCoordinator: null
     property WallpaperController wallpaperController: null
 
     readonly property real rowHorizontalPadding: 16
@@ -633,6 +635,20 @@ Flickable {
                             }
                         }
                     }
+                }
+            }
+
+            SectionGroup {
+                frameObjectName: "titlebarSectionFrame"
+                label: qsTr("Window titlebar")
+                Layout.fillWidth: true
+                visible: root.titlebar !== null
+
+                TitlebarEditor {
+                    Layout.fillWidth: true
+                    Layout.margins: root.rowHorizontalPadding
+                    model: root.titlebar
+                    enabled: !root.saveCoordinator || !root.saveCoordinator.isBusy
                 }
             }
 

@@ -11,11 +11,19 @@ SettingsSaveCoordinator::SettingsSaveCoordinator(AppearanceEditModel* appearance
                                                  ShellConfigFileService* shell_files, AppearanceAdapterClient* adapter,
                                                  QObject* parent)
     : QObject(parent),
+      titlebar_(adapter ? adapter->executable() : QString{}),
       appearance_(appearance),
       appearance_files_(appearance_files),
       shell_(shell),
       shell_files_(shell_files),
       adapter_(adapter) {
+  connect(&titlebar_, &LabwcTitlebarModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
+  connect(&titlebar_, &LabwcTitlebarModel::changed, this, &SettingsSaveCoordinator::conflictsChanged);
+  connect(&titlebar_, &LabwcTitlebarModel::saved, this, [this](const QString& result) {
+    outcomes_ << result;
+    completeSave();
+    if (titlebar_.conflict()) setConflict("Window titlebar");
+  });
   connect(appearance_, &AppearanceEditModel::isDirtyChanged, this, &SettingsSaveCoordinator::isDirtyChanged);
   connect(shell_, &ShellSettingsEditModel::isDirtyChanged, this, &SettingsSaveCoordinator::isDirtyChanged);
   connect(appearance_->document(), &DocumentEditSession::stateChanged, this,
@@ -69,7 +77,7 @@ void SettingsSaveCoordinator::initializeTrash() {
 }
 
 bool SettingsSaveCoordinator::isDirty() const {
-  return appearance_->isDirty() || shell_->isDirty() || (trash_ != nullptr && trash_->isDirty());
+  return titlebar_.dirty() || appearance_->isDirty() || shell_->isDirty() || (trash_ != nullptr && trash_->isDirty());
 }
 void SettingsSaveCoordinator::setBusy(bool value) {
   if (busy_ == value) {
@@ -159,6 +167,13 @@ void SettingsSaveCoordinator::finishSave(const QString& appearance_result) {
   } else if (appearance_staged_ || (succeeded_ > 0 && outcomes_.isEmpty())) {
     outcomes_ << QStringLiteral("Appearance saved");
   }
+  if (titlebar_.dirty()) {
+    titlebar_.save();
+    return;
+  }
+  completeSave();
+}
+void SettingsSaveCoordinator::completeSave() {
   setResult(outcomes_.join(QStringLiteral("; ")));
   setBusy(false);
 }
@@ -180,9 +195,23 @@ void SettingsSaveCoordinator::discard() {
       errors << tr("Trash settings could not be loaded. %1").arg(trash_->error());
     }
   }
-  setResult(errors.isEmpty() ? QStringLiteral("Changes discarded") : errors.join(QStringLiteral("; ")));
   setConflict({});
-  setBusy(false);
+  const bool reload_titlebar = !titlebar_.path().isEmpty();
+  auto finish = [this, errors, reload_titlebar]() mutable {
+    if (reload_titlebar && !titlebar_.error().isEmpty()) {
+      errors << tr("Window titlebar: %1").arg(titlebar_.error());
+    }
+    setResult(errors.isEmpty() ? QStringLiteral("Changes discarded") : errors.join(QStringLiteral("; ")));
+    setBusy(false);
+  };
+  if (reload_titlebar) {
+    titlebar_.discard();
+    if (titlebar_.loading()) {
+      connect(&titlebar_, &LabwcTitlebarModel::changed, this, finish, Qt::SingleShotConnection);
+      return;
+    }
+  }
+  finish();
 }
 QVariantList SettingsSaveCoordinator::conflicts() const {
   QVariantList result;
@@ -194,10 +223,16 @@ QVariantList SettingsSaveCoordinator::conflicts() const {
       result.push_back(row);
     }
   }
+  if (titlebar_.conflict()) result.append(titlebar_.conflictRow());
   return result;
 }
 void SettingsSaveCoordinator::resolveConflict(const QString& domain, const QString& property, bool keepPending) {
   if (busy_) {
+    return;
+  }
+  if (domain == "Window titlebar") {
+    titlebar_.resolve(keepPending);
+    if (conflicts().isEmpty()) setConflict({});
     return;
   }
   auto* document = domain == QStringLiteral("Appearance") ? appearance_->document() : shell_->document();

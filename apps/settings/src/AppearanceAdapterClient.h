@@ -1,12 +1,11 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QObject>
 #include <QProcess>
 #include <QString>
 #include <QTimer>
 #include <QtQml/qqml.h>
-
-class QJsonObject;
 
 struct AppearanceAdapterOutput {
   QString name{};
@@ -19,6 +18,7 @@ struct AppearanceAdapterResponse {
   QString operation{};
   QString result{};
   QList<AppearanceAdapterOutput> outputs;
+  QJsonObject titlebar{};
 };
 
 Q_DECLARE_METATYPE(AppearanceAdapterOutput)
@@ -35,10 +35,13 @@ class AppearanceAdapterClient : public QObject {
 
  public:
   explicit AppearanceAdapterClient(QString executable = {}, QObject* parent = nullptr);
+  [[nodiscard]] QString executable() const { return executable_; }
   [[nodiscard]] bool busy() const { return process_.state() != QProcess::NotRunning; }
   [[nodiscard]] QString resultText() const { return result_text_; }
   [[nodiscard]] QVariantList outputs() const;
   [[nodiscard]] QString backupLocation() const { return backup_location_; }
+  void readTitlebar();
+  void writeTitlebar(const QString& path, const QString& expected, const QString& layout);
   void apply(const QString& appearance_path);
   Q_INVOKABLE void status(const QString& appearance_path = {});
   Q_INVOKABLE void revert();
@@ -56,6 +59,7 @@ class AppearanceAdapterClient : public QObject {
   void processResponse(const QJsonObject& root, int exit_code);
   void updateResultText(bool degraded);
   QString pending_path_;
+  bool titlebar_probe_ = false;
   QString backup_location_;
   QString executable_;
   QString operation_;

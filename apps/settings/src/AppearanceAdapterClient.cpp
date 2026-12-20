@@ -60,9 +60,20 @@ QVariantList AppearanceAdapterClient::outputs() const {
 }
 
 void AppearanceAdapterClient::apply(const QString& path) {
+  titlebar_probe_ = false;
   pending_path_ = path;
   start(QStringLiteral("capabilities"), {QStringLiteral("capabilities"), QStringLiteral("--json")});
 }
+void AppearanceAdapterClient::readTitlebar() {
+  titlebar_probe_ = true;
+  start("capabilities", {"capabilities", "--json"});
+}
+
+void AppearanceAdapterClient::writeTitlebar(const QString& path, const QString& expected, const QString& layout) {
+  start("labwc-titlebar-set",
+        {"labwc-titlebar-set", "--json", "--expected-path", path, "--expected-layout", expected, "--layout", layout});
+}
+
 void AppearanceAdapterClient::status(const QString& appearance_path) {
   QStringList arguments{QStringLiteral("status"), QStringLiteral("--json")};
   if (!appearance_path.isEmpty()) {
@@ -85,7 +96,7 @@ void AppearanceAdapterClient::start(QString operation, const QStringList& argume
   if (executable.isEmpty()) {
     executable = QStandardPaths::findExecutable(QStringLiteral("holonight-appearance-adapter"));
   }
-  if (executable.isEmpty() && operation_ == QStringLiteral("capabilities")) {
+  if (executable.isEmpty() && (titlebar_probe_ || operation_ == QStringLiteral("capabilities"))) {
     fail(tr("Install or update the appearance adapter to apply Settings changes"));
     return;
   }
@@ -139,11 +150,17 @@ void AppearanceAdapterClient::finish(int exit_code, QProcess::ExitStatus exit_st
     if (exit_code != 0 || !root.value(QStringLiteral("success")).toBool() ||
         root.value(QStringLiteral("operation")).toString() != QStringLiteral("capabilities") ||
         root.value(QStringLiteral("protocol_version")).toInt() != 1 ||
-        !root.value(QStringLiteral("capabilities")).toArray().contains(QStringLiteral("replace-policy"))) {
+        !root.value(QStringLiteral("capabilities"))
+             .toArray()
+             .contains(titlebar_probe_ ? QStringLiteral("labwc-titlebar") : QStringLiteral("replace-policy"))) {
       fail(tr("Update the appearance adapter to apply Settings changes"));
       return;
     }
     active_ = false;
+    if (titlebar_probe_) {
+      start("labwc-titlebar-get", {"labwc-titlebar-get", "--json"});
+      return;
+    }
     start(QStringLiteral("apply"), {
                                        QStringLiteral("apply"),
                                        QStringLiteral("--appearance"),
@@ -205,6 +222,7 @@ void AppearanceAdapterClient::processResponse(const QJsonObject& root, int exit_
     fail(diagnostic);
     return;
   }
+  parsed.titlebar = root.value("titlebar").toObject();
   response_ = std::move(parsed);
   active_ = false;
   updateResultText(degraded);

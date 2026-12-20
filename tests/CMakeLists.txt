@@ -39,6 +39,7 @@ if(BUILD_APP)
     ../apps/settings/src/AppearanceFileService.cpp
     ../apps/settings/src/AppearanceAdapterClient.cpp
     ../apps/settings/src/ShellConfigFileService.cpp
+    ../apps/settings/src/LabwcTitlebarModel.cpp
     ../apps/settings/src/SettingsSaveCoordinator.cpp
     ../apps/settings/src/TrashSettingsModel.cpp
     ../apps/settings/src/FileRevision.cpp

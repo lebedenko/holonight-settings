@@ -3,6 +3,7 @@
 
 #include "SettingsApplication.h"
 
+#include <QAccessible>
 #include <QDir>
 #include <QFile>
 #include <QJSValue>
@@ -279,6 +280,44 @@ void verify(QQuickWindow* window) {
   require(!coordinator->property("isDirty").toBool(), "Trash Discard left unsaved edits");
 
   page("appearance");
+  const bool show_titlebar = qEnvironmentVariable("XDG_CURRENT_DESKTOP") == "labwc";
+  require(named(window, "titlebarSectionFrame")->property("visible").toBool() == show_titlebar, "Titlebar visibility");
+  if (show_titlebar) {
+    auto* model = objectProperty(coordinator, "titlebar");
+    require(QTest::qWaitFor([&] { return model->property("editable").toBool(); }), "Titlebar unavailable");
+    auto* close = qobject_cast<QQuickItem*>(named(window, "titlebarButton-close"));
+    require(close && close->isEnabled(), "Missing Close button");
+    auto* accessible = QAccessible::queryAccessibleInterface(close);
+    require(accessible && accessible->text(QAccessible::Name).contains("Close"), "Missing accessible label");
+    auto* current = objectProperty(stack, "currentItem");
+    set(current, "contentY", close->mapToScene({}).y() - window->height() / 2);
+    QTest::qWait(60);
+    auto* add = qobject_cast<QQuickItem*>(named(window, "titlebarAddLeft"));
+    const auto start = close->mapToScene(close->boundingRect().center()).toPoint();
+    const auto end = add->mapToScene(add->boundingRect().center()).toPoint();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+    for (int step = 1; step <= 10; ++step) QTest::mouseMove(window, start + (end - start) * step / 10, 15);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
+    require(QTest::qWaitFor([&] { return model->property("left").toStringList().contains("close"); }, 1000),
+            "Titlebar drag failed");
+    close = qobject_cast<QQuickItem*>(named(window, "titlebarButton-close"));
+    close->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Delete);
+    require(model->property("available").toStringList().contains("close"), "Keyboard removal failed");
+    add->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::qWait(150);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    require(QTest::qWaitFor([&] { return model->property("left").toStringList().size() == 2; }, 1000),
+            "Keyboard add failed");
+    page("about");
+    page("appearance");
+    require(model->property("right").toStringList().size() == 2, "Lost titlebar draft");
+    invoke(coordinator, "discard");
+    require(QTest::qWaitFor([&] { return model->property("editable").toBool(); }), "Titlebar discard");
+    require(named(window, "titlebarPreview-close")->property("visible").toBool(), "Preview did not restore Close");
+  }
   origin(named(window, "saveButton"), style + "Button.qml");
   origin(named(window, "settingsNavFrame"), QStringLiteral("/Holonight/Controls/HnSurfaceFrame.qml"));
   origin(named(window, "settingsContentHeaderTitle"), QStringLiteral("/Holonight/Controls/HnPanelHeader.qml"));

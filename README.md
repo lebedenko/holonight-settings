@@ -52,6 +52,16 @@ change is preserved and reported as an application failure. Cooperating writers 
 arbitrary editors retain a race between the final revision check and replacement. No daemon or running Shell is needed
 for document editing. Files, Viewer and other applications are outside this settings migration.
 
+In a labwc session, **Appearance → Window titlebar** previews the buttons on
+server-decorated windows. Drag buttons between rows or within a row. Use Tab
+and Space to open a button’s move, transfer or remove menu. Delete removes
+the focused button. The plus menu offers unused buttons, including Roll Up/Down.
+Both sides may be empty. Save writes the personal labwc configuration and
+requests a reload. Discard Changes reads the file again. For a packaged or
+system file, copy the displayed file to `$XDG_CONFIG_HOME/labwc/rc.xml`
+(normally `~/.config/labwc/rc.xml`) and log in again. The editor requires
+the [native titlebar capability](docs/sdd/labwc-titlebar.md).
+
 In **Bar → Sections**, drag a handle or use the up and down buttons. You can
 move disabled sections. Pick **Fill width** for Active window, Taskbar (labwc)
 or Spacer. Spacer takes over while the selected section is unavailable.

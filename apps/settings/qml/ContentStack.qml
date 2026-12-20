@@ -62,6 +62,8 @@ Item {
         };
         if (pageKey === "appearance") {
             properties.editModel = root.appearanceModel;
+            properties.titlebar = root.sessionContext.compositor === "labwc" ? root.saveCoordinator.titlebar : null;
+            properties.saveCoordinator = root.saveCoordinator;
             properties.wallpaperController = root.wallpaperController;
         }
         else if (pageKey === "bar" || pageKey === "weather" || pageKey === "keybindings")

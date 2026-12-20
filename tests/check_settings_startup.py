@@ -55,9 +55,20 @@ with tempfile.TemporaryDirectory(prefix='uqc-settings-') as directory:
         config.write_text('[Controls]\nStyle=Fusion\n')
         env['QT_QUICK_CONTROLS_CONF'] = str(config)
 
+    if args.acceptance:
+        adapter = root / 'empty-path/holonight-appearance-adapter'
+        adapter.write_text("""#!/bin/sh
+case "$1" in
+  capabilities) echo '{"operation":"capabilities","protocol_version":1,"success":true,"capabilities":["labwc-titlebar"]}' ;;
+  labwc-titlebar-get) echo '{"operation":"labwc-titlebar-get","protocol_version":1,"success":true,"result":"success","outputs":[{"name":"labwc/titlebar","status":"unchanged","apply_mode":"live"}],"titlebar":{"layout":"icon:iconify,max,close","path":"/fixture/rc.xml","editable":true}}' ;;
+  *) exit 1 ;;
+esac
+""")
+        adapter.chmod(0o700)
+
     # exec preserves the shell PID for /proc inspection and explicit termination,
     # while dbus-run-session owns and reaps a private daemon. The application
-    # gets an empty executable search path so even a regression cannot launch
+    # gets an isolated executable search path so even a regression cannot launch
     # the live native appearance adapter.
     pid_file = root / 'app.pid'
     command = ['dbus-run-session', '--', 'sh', '-c',

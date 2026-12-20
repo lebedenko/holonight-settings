@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTest>
 
 #include <gtest/gtest.h>
 #include <holonight/config/appearance_document.h>
@@ -633,4 +634,74 @@ TEST(AppearanceAdapterClientTest, ReplacementRequiresCapabilityAndReportsBackup)
   EXPECT_EQ(arguments.readAll(), "apply\n--appearance\n/test/appearance.toml\n--policy\nreplace\n--json\n");
   EXPECT_EQ(client.backupLocation(), "/test/backups/one");
   EXPECT_EQ(client.resultText(), "Applied; custom settings backed up");
+}
+
+TEST(SettingsSaveCoordinatorTest, TitlebarDraftAndIndependentSaveOutcomes) {
+  QTemporaryDir directory;
+  const auto script = writeAdapter(directory, R"sh(
+cd "${0%/*}"
+echo "$1" >> calls
+layout=icon:close
+status=unchanged
+case "$1" in
+ capabilities) echo '{"protocol_version":1,"operation":"capabilities","success":true,"capabilities":["replace-policy","labwc-titlebar"]}'; exit ;;
+ apply) if test -f fail; then exit 1; fi ;;
+ labwc-titlebar-set)
+    if test -f conflict; then layout=:desk; status=conflict
+    elif test -f failwrite; then exit 1
+    else layout=$8; status=applied; fi ;;
+esac
+echo '{"protocol_version":1,"operation":"'"$1"'","result":"success","success":true,"outputs":[{"name":"labwc/titlebar","status":"'"$status"'","apply_mode":"live"}],"titlebar":{"path":"/rc.xml","editable":true,"layout":"'"$layout"'"}}'
+)sh");
+  AppearanceEditModel appearance;
+  ShellSettingsEditModel shell;
+  AppearanceFileService files(&appearance, directory.filePath("appearance.toml"));
+  ShellConfigFileService shell_files(&shell, directory.filePath("config.toml"));
+  ASSERT_TRUE(files.load());
+  ASSERT_TRUE(shell_files.load());
+  AppearanceAdapterClient adapter(script);
+  SettingsSaveCoordinator coordinator(&appearance, &files, &shell, &shell_files, &adapter);
+  auto* model = coordinator.titlebar();
+  model->refresh();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return model->editable(); }));
+  model->place("shade", true, 0);
+  model->place("close", true, 0);
+  EXPECT_EQ(model->right(), (QStringList{"close", "shade"}));
+  model->place("shade", false);
+  model->remove("close");
+  model->refresh();
+  EXPECT_EQ(model->left(), (QStringList{"icon", "shade"}));
+  EXPECT_TRUE(model->available().contains("close"));
+  EXPECT_TRUE(coordinator.isDirty());
+  coordinator.discard();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return model->editable(); }));
+  EXPECT_FALSE(coordinator.isDirty());
+  model->place("shade", true, 0);
+  appearance.setThemeAccent("cyan");
+  writeBytes(directory.filePath("fail"), "");
+  QSignalSpy saved(model, &LabwcTitlebarModel::saved);
+  coordinator.save();
+  ASSERT_TRUE(saved.wait());
+  EXPECT_FALSE(model->dirty());
+  EXPECT_TRUE(appearance.isDirty());
+  EXPECT_TRUE(coordinator.resultText().contains("Window titlebar saved"));
+  EXPECT_TRUE(readBytes(directory.filePath("calls")).endsWith("apply\nlabwc-titlebar-set\n"));
+  ASSERT_TRUE(QFile::rename(directory.filePath("fail"), directory.filePath("failwrite")));
+  model->remove("close");
+  coordinator.save();
+  ASSERT_TRUE(saved.wait());
+  EXPECT_TRUE(model->dirty());
+  EXPECT_FALSE(appearance.isDirty());
+  ASSERT_TRUE(QFile::rename(directory.filePath("failwrite"), directory.filePath("conflict")));
+  coordinator.save();
+  ASSERT_TRUE(saved.wait());
+  ASSERT_EQ(coordinator.conflicts().size(), 1);
+  coordinator.resolveConflict("Window titlebar", "layout", true);
+  EXPECT_TRUE(model->dirty());
+  EXPECT_FALSE(model->conflict());
+  coordinator.save();
+  ASSERT_TRUE(saved.wait());
+  coordinator.resolveConflict("Window titlebar", "layout", false);
+  EXPECT_EQ(model->right(), QStringList{"desk"});
+  EXPECT_FALSE(coordinator.isDirty());
 }

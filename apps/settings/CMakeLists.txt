@@ -7,6 +7,7 @@ set(SETTINGS_QML_FILES
     qml/OverridePanel.qml
     qml/FooterBar.qml
     qml/AppearancePage.qml
+    qml/TitlebarEditor.qml
     qml/ColorSchemeSwatchCard.qml
     qml/EdgeFadeOverlay.qml
     qml/KeyboardPage.qml
@@ -76,6 +77,8 @@ function(add_settings_application target main_source)
           src/AppearanceAdapterClient.cpp
           src/ShellConfigFileService.h
           src/ShellConfigFileService.cpp
+          src/LabwcTitlebarModel.h
+          src/LabwcTitlebarModel.cpp
           src/SettingsSaveCoordinator.h
           src/SettingsSaveCoordinator.cpp
           src/ProfileModel.h

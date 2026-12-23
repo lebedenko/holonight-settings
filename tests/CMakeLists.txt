@@ -14,6 +14,8 @@ endfunction()
 if(BUILD_APP)
   holonight_add_test_exe(test_holonight_settings
     main.cpp
+    test_display_arrangement.cpp
+    ../apps/settings/src/DisplayArrangementModel.cpp
     test_weather_location_search.cpp
     ../apps/settings/src/WeatherLocationSearch.cpp
     test_settings_session_context.cpp

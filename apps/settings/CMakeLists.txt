@@ -22,6 +22,7 @@ set(SETTINGS_QML_FILES
     qml/BluetoothStatus.qml
     qml/BluetoothPairing.qml
     qml/AudioPage.qml
+    qml/DisplaysPage.qml
     qml/TrashPage.qml
     qml/ProfilePage.qml
     qml/PreviewPanel/PreviewPanel.qml
@@ -82,6 +83,8 @@ function(add_settings_application target main_source)
           src/SettingsSaveCoordinator.h
           src/SettingsSaveCoordinator.cpp
           src/ProfileModel.h
+          src/DisplayArrangementModel.h
+          src/DisplayArrangementModel.cpp
           src/ProfileAvatar.h
           src/ProfileAvatar.cpp
           src/ProfileModel.cpp

@@ -2,6 +2,7 @@ import Holonight.Controls
 import Holonight.Core
 import HolonightSettings
 import QtQuick
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import "PreviewPanel"
 
@@ -24,6 +25,47 @@ HnApplicationWindow {
     onVisibleChanged: bluetoothController.setActive(root.visible && root.visibility !== Window.Minimized && currentPage === "bluetooth")
     onVisibilityChanged: bluetoothController.setActive(root.visible && root.visibility !== Window.Minimized && currentPage === "bluetooth")
     onClosing: bluetoothController.setActive(false)
+
+    DisplayArrangementModel {
+        id: displayModel
+        onChanged: {
+            if (!available && root.currentPage === "displays")
+                root.currentPage = "appearance";
+        }
+    }
+
+    Controls.Dialog {
+        width: Math.min(440, root.width)
+        anchors.centerIn: Controls.Overlay.overlay
+        onOpened: revertButton.forceActiveFocus(Qt.TabFocusReason)
+        Shortcut {
+            sequence: "Escape"
+            enabled: displayModel.previewing
+            onActivated: displayModel.finish(false)
+        }
+        parent: Controls.Overlay.overlay
+        modal: true
+        focus: true
+        visible: displayModel.previewing
+        closePolicy: Controls.Popup.NoAutoClose
+        title: qsTr("Keep this display arrangement?")
+        contentItem: ColumnLayout {
+            HnLabel { rawText: qsTr("Reverting in %1 seconds").arg(displayModel.seconds) }
+            RowLayout {
+                Controls.Button {
+                    id: revertButton
+                    text: qsTr("Revert")
+                    objectName: "revertArrangement"
+                    onClicked: displayModel.finish(false)
+                }
+                Controls.Button {
+                    text: qsTr("Keep")
+                    objectName: "keepArrangement"
+                    onClicked: displayModel.finish(true)
+                }
+            }
+        }
+    }
 
     ProfileModel {
         id: profile
@@ -83,6 +125,7 @@ HnApplicationWindow {
                 anchors.fill: parent
                 searchEnabled: true
                 profileAvailable: profile.available
+                displaysAvailable: displayModel.available
                 currentPage: root.currentPage
                 onPageRequested: (key) => {
                     if (key === root.currentPage)
@@ -117,6 +160,7 @@ HnApplicationWindow {
                     bluetoothController: root.bluetoothController
                     audioController: root.audioController
                     profileModel: profile
+                    displays: displayModel
                     currentPage: root.currentPage
                     currentPageTitle: navPanel.currentPageTitle
                 }
@@ -124,7 +168,7 @@ HnApplicationWindow {
                 HnSurfaceFrame {
                     id: previewFrame
                     objectName: "settingsPreviewFrame"
-                    visible: root.currentPage !== "bluetooth"
+                    visible: root.currentPage !== "bluetooth" && root.currentPage !== "displays"
 
                     surfaceRole: HnSurfaceRole.Panel
                     chamferedCornersOverride: HnCornerMask.TopLeft | HnCornerMask.BottomLeft
@@ -144,7 +188,7 @@ HnApplicationWindow {
 
             FooterBar {
                 objectName: "settingsFooter"
-                visible: root.currentPage !== "bluetooth" || root.saveCoordinator.isDirty
+                visible: (root.currentPage !== "bluetooth" && root.currentPage !== "displays") || root.saveCoordinator.isDirty
                          || root.saveCoordinator.isBusy || root.saveCoordinator.conflicts.length > 0
                 saveCoordinator: root.saveCoordinator
                 shellStatus: root.shellStatus

@@ -18,6 +18,7 @@ Item {
     property int sectionIndex: -1
     property string sectionTitle
     property bool profileAvailable: false
+    property bool displaysAvailable: false
     property string applicationName: qsTr("Settings")
 
     signal pageRequested(string pageKey)
@@ -38,7 +39,8 @@ Item {
         {key: "trash",         label: qsTr("Trash"),         icon: "trash"},
         {key: "advanced",      label: qsTr("Advanced"),      icon: "advanced"},
         {key: "about",         label: qsTr("About"),         icon: "about"}
-    ].concat(root.profileAvailable ? [{key: "profile", label: qsTr("Profile"), icon: ""}] : [])
+    ].concat(root.displaysAvailable ? [{key: "displays", label: qsTr("Displays"), icon: ""}] : [])
+     .concat(root.profileAvailable ? [{key: "profile", label: qsTr("Profile"), icon: ""}] : [])
     readonly property int currentPageIndex: {
         for (let pageIndex = 0; pageIndex < root.pages.length; ++pageIndex) {
             if (root.pages[pageIndex].key === root.currentPage)

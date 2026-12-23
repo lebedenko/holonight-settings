@@ -580,6 +580,47 @@ void verify(QQuickWindow* window) {
   require(mappings.open(QIODevice::ReadOnly), "Cannot inspect plugin mappings");
   QTextStream(stdout) << "MAPS_BEGIN\n" << mappings.readAll() << "MAPS_END\nACCEPTANCE_OK\n";
 }
+void verifyDisplays(QQuickWindow* window) {
+  auto* nav = named(window, "settingsNavPanel");
+  const bool supported = qEnvironmentVariableIntValue("HOLONIGHT_DISPLAY_ACCEPTANCE") == 1;
+  if (!supported) {
+    QTest::qWait(350);
+    require(!nav->property("displaysAvailable").toBool(), "Unexpected Displays page");
+    return;
+  }
+  require(QTest::qWaitFor([&] { return nav->property("displaysAvailable").toBool(); }), "Missing Displays page");
+  set(window, "currentPage", "displays");
+  QTest::qWait(350);
+  auto* tile = qobject_cast<QQuickItem*>(named(window, "displayTile-1"));
+  require(tile && tile->isVisible(), "Invisible output");
+  click(window, tile);
+  QTest::keyClick(window, Qt::Key_Down);
+  auto* apply = named(window, "applyArrangement");
+  require(apply->property("enabled").toBool(), "Keyboard move failed");
+  QTest::keyClick(window, Qt::Key_Escape);
+  require(!apply->property("enabled").toBool(), "Escape did not cancel");
+  const auto center = tile->mapToScene(tile->boundingRect().center()).toPoint();
+  QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, center);
+  QTest::mouseMove(window, center + QPoint(3, 40));
+  QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, center + QPoint(3, 40));
+  click(window, apply);
+  QTest::qWait(350);
+  click(window, named(window, "revertArrangement"));
+  QTest::qWait(350);
+  require(!apply->property("enabled").toBool(), "Revert failed");
+  click(window, tile);
+  QTest::keyClick(window, Qt::Key_Down);
+  click(window, apply);
+  QTest::qWait(350);
+  click(window, named(window, "keepArrangement"));
+  QTest::qWait(350);
+  require(!apply->property("enabled").toBool(), "Keep left a dirty draft");
+  click(window, named(window, "resetArrangement"));
+  click(window, apply);
+  QTest::qWait(350);
+  click(window, named(window, "keepArrangement"));
+  QTest::qWait(350);
+}
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -597,7 +638,9 @@ int main(int argc, char* argv[]) {
               return false;
             }),
             "Settings window missing");
-    if (qEnvironmentVariableIsSet("HOLONIGHT_WEATHER_ACCEPTANCE")) {
+    if (qEnvironmentVariableIsSet("HOLONIGHT_DISPLAY_ACCEPTANCE")) {
+      verifyDisplays(window);
+    } else if (qEnvironmentVariableIsSet("HOLONIGHT_WEATHER_ACCEPTANCE")) {
       verifyWeather(window);
     } else {
       verify(window);

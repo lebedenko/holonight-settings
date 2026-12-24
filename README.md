@@ -182,6 +182,26 @@ and owns its pairing dialog. Scanning stops when the page/window is hidden, and
 leaving cancels pairing. The application
 never powers adapters at startup or changes rfkill, host services, or Blueman.
 
+## Keyboard layouts
+
+In HoloNight Desktop, open **Settings → Keyboard** and select **Add layout**.
+Search by language, country or variant. Add up to four distinct entries and use
+the arrows to set the switching order. Choose the default separately. Removing
+the default selects the first remaining entry. Save applies changes immediately.
+
+Super+Space cycles the layouts by default. You can also choose Alt+Shift,
+Ctrl+Shift or both Shift keys. The shortcut is inactive with one entry.
+
+**Global** shares the current layout. **Per application** remembers it across
+windows and application restarts until logout. **Per window** forgets it when
+the window closes. Changing mode keeps the current selection for the focused
+context. The default applies at login and to new contexts.
+
+The compositor uses the session XKB settings until the first keyboard layout
+save. It stores preferences in `$XDG_CONFIG_HOME/holonight/keyboard.ini`.
+Other sessions retain their own layout controls. Building Settings requires
+the `xkbregistry` pkg-config module and the System Services Compositor component.
+
 ## Navigation style
 
 Choose **Settings → Keyboard → Navigation style** to use Standard (the default) or

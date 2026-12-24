@@ -91,6 +91,8 @@ function(add_settings_application target main_source)
           src/PasswordChangeController.h
           src/PasswordChangeController.cpp
           src/TrashSettingsModel.h
+          src/KeyboardLayoutEditModel.h
+          src/KeyboardLayoutEditModel.cpp
           src/TrashSettingsModel.cpp
           src/FileRevision.h
           src/FileRevision.cpp
@@ -130,7 +132,7 @@ function(add_settings_application target main_source)
       Holonight::Trash
       HoloNight::Config
       HoloNightShellConfig::Config
-      HoloNightSystem::Compositor
+      HoloNightSystem::Compositor PkgConfig::XKBREGISTRY
       HoloNightSystem::Bluetooth
       HoloNightSystem::Audio
       HolonightQt::Appearance

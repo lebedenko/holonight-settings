@@ -582,6 +582,38 @@ void verify(QQuickWindow* window) {
   require(mappings.open(QIODevice::ReadOnly), "Cannot inspect plugin mappings");
   QTextStream(stdout) << "MAPS_BEGIN\n" << mappings.readAll() << "MAPS_END\nACCEPTANCE_OK\n";
 }
+void verifyKeyboard(QQuickWindow* window) {
+  require(QTest::qWaitForWindowExposed(window), "Settings window was not exposed");
+  auto* coordinator = objectProperty(window, "saveCoordinator");
+  auto* keyboard = objectProperty(coordinator, "keyboard");
+  set(window, "currentPage", "keybindings");
+  QTest::qWait(400);
+  require(named(window, "navigationStyleSelector")->property("visible").toBool(), "Navigation style hidden");
+  auto* add = named(window, "addKeyboardLayout");
+  if (!qEnvironmentVariableIntValue("HOLONIGHT_KEYBOARD_ACCEPTANCE")) {
+    require(!add->property("visible").toBool(), "Unexpected keyboard controls");
+    return;
+  }
+  require(QTest::qWaitFor([&] { return add->property("visible").toBool(); }), "Missing keyboard controls");
+  const auto count = [&] { return keyboard->property("names").toStringList().size(); };
+  require(count() == 2 && !coordinator->property("isDirty").toBool(), "Initial layouts");
+  click(window, add);
+  QTest::qWait(250);
+  for (char key : QByteArray("ukrainian")) QTest::keyClick(window, key);
+  QTest::keyClick(window, Qt::Key_Return);
+  require(QTest::qWaitFor([&] { return count() == 3; }), "Search and add");
+  QTest::qWait(300);
+  invoke(coordinator, "discard");
+  require(QTest::qWaitFor([&] { return count() == 2 && !coordinator->property("isBusy").toBool(); }), "Discard");
+  set(keyboard, "initial", 1);
+  set(keyboard, "scope", 1);
+  invoke(coordinator, "save");
+  require(QTest::qWaitFor([&] { return !coordinator->property("isBusy").toBool(); }), "Save pending");
+  require(!coordinator->property("isDirty").toBool() && keyboard->property("initial").toInt() == 1 &&
+              keyboard->property("scope").toInt() == 1,
+          "Keyboard preferences were not saved");
+}
+
 void verifyDisplays(QQuickWindow* window) {
   auto* nav = named(window, "settingsNavPanel");
   const bool supported = qEnvironmentVariableIntValue("HOLONIGHT_DISPLAY_ACCEPTANCE") == 1;
@@ -711,7 +743,9 @@ int main(int argc, char* argv[]) {
               return false;
             }),
             "Settings window missing");
-    if (qEnvironmentVariableIsSet("HOLONIGHT_DISPLAY_ACCEPTANCE")) {
+    if (qEnvironmentVariableIsSet("HOLONIGHT_KEYBOARD_ACCEPTANCE")) {
+      verifyKeyboard(window);
+    } else if (qEnvironmentVariableIsSet("HOLONIGHT_DISPLAY_ACCEPTANCE")) {
       verifyDisplays(window);
     } else if (qEnvironmentVariableIsSet("HOLONIGHT_WEATHER_ACCEPTANCE")) {
       verifyWeather(window);

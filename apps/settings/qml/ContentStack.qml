@@ -69,7 +69,10 @@ Item {
             properties.saveCoordinator = root.saveCoordinator;
             properties.wallpaperController = root.wallpaperController;
         }
-        else if (pageKey === "bar" || pageKey === "weather" || pageKey === "keybindings")
+        else if (pageKey === "keybindings") {
+            properties.editModel = root.shellModel;
+            properties.keyboard = root.saveCoordinator.keyboard;
+        } else if (pageKey === "bar" || pageKey === "weather")
             properties.editModel = root.shellModel;
         else if (pageKey === "integrations") {
             properties.appearanceModel = root.appearanceModel;

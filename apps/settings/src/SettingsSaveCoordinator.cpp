@@ -11,18 +11,26 @@ SettingsSaveCoordinator::SettingsSaveCoordinator(AppearanceEditModel* appearance
                                                  ShellConfigFileService* shell_files, AppearanceAdapterClient* adapter,
                                                  QObject* parent)
     : QObject(parent),
+      keyboard_(KeyboardLayout::create(this)),
       titlebar_(adapter ? adapter->executable() : QString{}),
       appearance_(appearance),
       appearance_files_(appearance_files),
       shell_(shell),
       shell_files_(shell_files),
       adapter_(adapter) {
+  connect(&keyboard_, &KeyboardLayoutEditModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
+  connect(&keyboard_, &KeyboardLayoutEditModel::changed, this, &SettingsSaveCoordinator::conflictsChanged);
+  connect(&keyboard_, &KeyboardLayoutEditModel::saved, this, [this](const QString& result) {
+    outcomes_ << result;
+    if (keyboard_.conflict() && conflict_domain_.isEmpty()) setConflict("Keyboard");
+    completeSave();
+  });
   connect(&titlebar_, &LabwcTitlebarModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
   connect(&titlebar_, &LabwcTitlebarModel::changed, this, &SettingsSaveCoordinator::conflictsChanged);
   connect(&titlebar_, &LabwcTitlebarModel::saved, this, [this](const QString& result) {
     outcomes_ << result;
-    completeSave();
     if (titlebar_.conflict()) setConflict("Window titlebar");
+    saveKeyboard();
   });
   connect(appearance_, &AppearanceEditModel::isDirtyChanged, this, &SettingsSaveCoordinator::isDirtyChanged);
   connect(shell_, &ShellSettingsEditModel::isDirtyChanged, this, &SettingsSaveCoordinator::isDirtyChanged);
@@ -77,7 +85,8 @@ void SettingsSaveCoordinator::initializeTrash() {
 }
 
 bool SettingsSaveCoordinator::isDirty() const {
-  return titlebar_.dirty() || appearance_->isDirty() || shell_->isDirty() || (trash_ != nullptr && trash_->isDirty());
+  return keyboard_.dirty() || titlebar_.dirty() || appearance_->isDirty() || shell_->isDirty() ||
+         (trash_ != nullptr && trash_->isDirty());
 }
 void SettingsSaveCoordinator::setBusy(bool value) {
   if (busy_ == value) {
@@ -171,7 +180,13 @@ void SettingsSaveCoordinator::finishSave(const QString& appearance_result) {
     titlebar_.save();
     return;
   }
-  completeSave();
+  saveKeyboard();
+}
+void SettingsSaveCoordinator::saveKeyboard() {
+  if (keyboard_.dirty())
+    keyboard_.save();
+  else
+    completeSave();
 }
 void SettingsSaveCoordinator::completeSave() {
   setResult(outcomes_.join(QStringLiteral("; ")));
@@ -182,6 +197,7 @@ void SettingsSaveCoordinator::discard() {
     return;
   }
   setBusy(true);
+  keyboard_.resolve(false);
   QStringList errors;
   if (!appearance_files_->load()) {
     errors << QStringLiteral("Appearance: ") + appearance_files_->error();
@@ -223,11 +239,17 @@ QVariantList SettingsSaveCoordinator::conflicts() const {
       result.push_back(row);
     }
   }
+  if (keyboard_.conflict()) result.append(keyboard_.conflictRow());
   if (titlebar_.conflict()) result.append(titlebar_.conflictRow());
   return result;
 }
 void SettingsSaveCoordinator::resolveConflict(const QString& domain, const QString& property, bool keepPending) {
   if (busy_) {
+    return;
+  }
+  if (domain == "Keyboard") {
+    keyboard_.resolve(keepPending);
+    if (conflicts().isEmpty()) setConflict({});
     return;
   }
   if (domain == "Window titlebar") {

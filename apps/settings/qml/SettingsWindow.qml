@@ -34,19 +34,60 @@ HnApplicationWindow {
         }
     }
 
+    readonly property bool showingPreview: displayModel.previewing
+    onShowingPreviewChanged: Qt.callLater(fitDisplays)
+    readonly property bool compactPreview: displayModel.configurable &&
+        (width > screen.width || height > screen.height || width < 460 || height < 240)
+    Window {
+        id: confirmation
+        transientParent: root
+        modality: Qt.ApplicationModal
+        flags: Qt.Dialog
+        color: HoloniightPalette.surface
+        width: actions.implicitWidth + 24
+        height: actions.implicitHeight + 24
+        title: qsTr("Keep display settings?")
+        visible: displayModel.previewing && root.compactPreview
+        onActiveChanged: if (active) compactRevert.forceActiveFocus(Qt.TabFocusReason)
+        onClosing: event => {
+            event.accepted = false
+            displayModel.finish(false)
+        }
+        ColumnLayout {
+            id: actions
+            anchors.centerIn: parent
+            HnLabel { rawText: qsTr("Reverting in %1 seconds").arg(displayModel.seconds) }
+            RowLayout {
+                Controls.Button {
+                    id: compactRevert
+                    objectName: "compactRevert"
+                    text: qsTr("Revert")
+                    onClicked: displayModel.finish(false)
+                }
+                Controls.Button {
+                    objectName: "compactKeep"
+                    text: qsTr("Keep")
+                    onClicked: displayModel.finish(true)
+                }
+            }
+        }
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.ApplicationShortcut
+        enabled: displayModel.previewing
+        onActivated: displayModel.finish(false)
+    }
+
     Controls.Dialog {
         width: Math.min(440, root.width)
         anchors.centerIn: Controls.Overlay.overlay
         onOpened: revertButton.forceActiveFocus(Qt.TabFocusReason)
-        Shortcut {
-            sequence: "Escape"
-            enabled: displayModel.previewing
-            onActivated: displayModel.finish(false)
-        }
         parent: Controls.Overlay.overlay
         modal: true
         focus: true
-        visible: displayModel.previewing
+        visible: displayModel.previewing && !root.compactPreview
         closePolicy: Controls.Popup.NoAutoClose
         title: qsTr("Keep this display arrangement?")
         contentItem: ColumnLayout {
@@ -76,8 +117,18 @@ HnApplicationWindow {
     }
 
     visible: true
-    minimumWidth: 1244
-    minimumHeight: 480
+    readonly property bool editingDisplays: currentPage === "displays" && displayModel.configurable
+    minimumWidth: editingDisplays ? 320 : 1244
+    minimumHeight: editingDisplays ? 200 : 480
+    function fitDisplays() {
+        if (editingDisplays && visibility === Window.Windowed && !displayModel.previewing) {
+            width = Math.min(width, screen.width)
+            height = Math.min(height, screen.height - 64)
+        }
+    }
+    onEditingDisplaysChanged: Qt.callLater(fitDisplays)
+    readonly property size displaySize: Qt.size(screen.width, screen.height)
+    onDisplaySizeChanged: Qt.callLater(fitDisplays)
     width: 1244
     height: 800
     title: qsTr("HoloNight Settings")
@@ -101,6 +152,7 @@ HnApplicationWindow {
             id: navFrame
 
             objectName: "settingsNavFrame"
+            visible: !root.editingDisplays || root.width >= 710
             surfaceRole: HnSurfaceRole.Panel
             radiusOverride: 0
             chamferOverride: 0
@@ -142,6 +194,11 @@ HnApplicationWindow {
             Layout.fillHeight: true
             spacing: 0
 
+            Controls.Button {
+                visible: !navFrame.visible
+                text: qsTr("Back to Settings")
+                onClicked: root.currentPage = "appearance"
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true

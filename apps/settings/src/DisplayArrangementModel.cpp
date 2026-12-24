@@ -3,6 +3,10 @@
 
 #include <QSet>
 
+#include <algorithm>
+#include <cmath>
+#include <tuple>
+
 DisplayArrangementModel::DisplayArrangementModel(QObject* parent)
     : DisplayArrangementModel(OutputArrangement::create(nullptr), parent) {
   if (api_) api_->setParent(this);
@@ -21,6 +25,7 @@ DisplayArrangementModel::DisplayArrangementModel(OutputArrangement* api, QObject
 
 void DisplayArrangementModel::refresh() {
   const auto snapshot = api_->snapshot();
+  configurable_ = snapshot.supportsConfiguration;
   generation_ = snapshot.generation;
   busy_ = snapshot.busy;
   if (!available()) {
@@ -28,8 +33,17 @@ void DisplayArrangementModel::refresh() {
     timer_.stop();
   }
   if (!previewing_) {
-    if (dirty() && notice_.isEmpty()) notice_ = tr("Displays changed. Your previous edits were discarded.");
+    if (dirty()) notice_ = tr("Displays changed. Your previous edits were discarded.");
+    const auto old = draft_.value(selected_);
     committed_ = draft_ = snapshot.outputs;
+    selected_ = 0;
+    for (int i = 0; i < draft_.size(); ++i) {
+      const auto& output = draft_.at(i);
+      if ((!old.identity.isEmpty() && output.identity == old.identity) || output.connector == old.connector) {
+        selected_ = i;
+        if (!old.identity.isEmpty() && output.identity == old.identity) break;
+      }
+    }
     emit snapshotReplaced();
   }
   emit changed();
@@ -48,7 +62,11 @@ void DisplayArrangementModel::result(OutputArrangement::Result status) {
     timer_.stop();
     previewing_ = false;
     draft_ = committed_;
-    if (status == Result::SaveFailed)
+    if (status == Result::HardwareFailed)
+      notice_ = tr("The display could not apply this configuration. Try a different mode or scale.");
+    else if (status == Result::Degraded)
+      notice_ = tr("Could not restore all displays. Check the recovered modes and arrangement.");
+    else if (status == Result::SaveFailed)
       notice_ = tr("Could not save the arrangement. Changes reverted.");
     else if (status == Result::Cancelled)
       notice_ = tr("Preview expired or displays changed. Changes reverted.");
@@ -77,6 +95,8 @@ QString DisplayArrangementModel::validation() const {
   QList<QList<int>> neighbors(draft_.size());
   for (int i = 0; i < draft_.size(); ++i) {
     const auto a = draft_.at(i).geometry;
+    if (a.isEmpty() || qAbs(qint64(a.x())) > 1000000 || qAbs(qint64(a.y())) > 1000000)
+      return tr("Move displays closer to the desktop origin or reset the arrangement.");
     for (int j = 0; j < i; ++j) {
       const auto b = draft_.at(j).geometry;
       if (a.intersects(b)) return tr("Displays must not overlap.");
@@ -154,12 +174,24 @@ void DisplayArrangementModel::cancel() {
 
 void DisplayArrangementModel::apply() {
   if (!canApply()) return;
-  QList<QPoint> positions;
-  for (const auto& output : draft_) positions.append(output.geometry.topLeft());
+
   pending_ = true;
   notice_.clear();
   emit changed();
-  api_->preview(generation_, positions);
+  if (configurable_) {
+    QList<OutputConfiguration> outputs;
+    for (int i = 0; i < draft_.size(); ++i) {
+      const auto& output = draft_.at(i);
+      const auto& original = committed_.at(i);
+      outputs.append({output.geometry.topLeft(), output.currentMode.id,
+                      output.scale == original.scale ? 0 : qRound(output.scale * 120)});
+    }
+    api_->previewConfiguration(generation_, outputs);
+  } else {
+    QList<QPoint> positions;
+    for (const auto& output : draft_) positions.append(output.geometry.topLeft());
+    api_->preview(generation_, positions);
+  }
 }
 
 void DisplayArrangementModel::finish(bool keep) {
@@ -170,4 +202,127 @@ void DisplayArrangementModel::finish(bool keep) {
     api_->confirm(generation_);
   else
     api_->revert(generation_);
+}
+
+void DisplayArrangementModel::select(int index) {
+  if (!editable() || index < 0 || index >= draft_.size() || index == selected_) return;
+  selected_ = index;
+  emit changed();
+}
+
+QVariantMap DisplayArrangementModel::configuration() const {
+  if (!configurable_ || draft_.isEmpty()) return {};
+  const auto& output = draft_.at(selected_);
+  const auto& current = output.currentMode;
+  auto modes = output.modes;
+  if (!current.id) modes.append(current);
+  std::ranges::stable_sort(modes, [](const DisplayMode& a, const DisplayMode& b) {
+    auto key = [](const DisplayMode& mode) {
+      return std::tuple{qint64(mode.pixels.width()) * mode.pixels.height(), mode.pixels.width(), mode.refreshMilliHz};
+    };
+    return key(a) > key(b);
+  });
+
+  QVariantList resolutions, rates;
+  int resolution = 0, rate = 0;
+  for (qsizetype i = 0; i < modes.size();) {
+    const auto size = modes.at(i).pixels;
+    const DisplayMode* best = &modes.at(i);
+    bool preferred = false;
+    int lastRate = -1;
+    while (i < modes.size() && modes.at(i).pixels == size) {
+      const auto& mode = modes.at(i++);
+      preferred |= mode.preferred;
+      if ((mode.preferred && !best->preferred && best->refreshMilliHz != current.refreshMilliHz) ||
+          mode.refreshMilliHz == current.refreshMilliHz)
+        best = &mode;
+      if (size != current.pixels || lastRate == mode.refreshMilliHz) continue;
+      lastRate = mode.refreshMilliHz;
+      const bool active = lastRate == current.refreshMilliHz;
+      if (active) rate = rates.size();
+      auto label = lastRate ? tr("%1 Hz").arg(QString::number(lastRate / 1000., 'f', 3)) : tr("Automatic");
+      if (active && !current.id) label += tr(" (custom)");
+      rates.append(QVariantMap{{"label", label}, {"id", active ? current.id : mode.id}});
+    }
+    auto label = tr("%1 × %2").arg(size.width()).arg(size.height());
+    if (preferred) label += tr(" (preferred)");
+    if (size == current.pixels) resolution = resolutions.size();
+    resolutions.append(QVariantMap{{"label", label}, {"id", size == current.pixels ? current.id : best->id}});
+  }
+  return {{"resolutions", resolutions},
+          {"resolution", resolution},
+          {"rates", rates},
+          {"rate", rate},
+          {"percentage", qRound(output.scale * 10000) / 100.}};
+}
+
+void DisplayArrangementModel::setMode(quint32 id) {
+  if (!editable() || !configurable_ || draft_.isEmpty()) return;
+  auto& output = draft_[selected_];
+  for (const auto& mode : std::as_const(output.modes)) {
+    if (mode.id == id) {
+      output.currentMode = mode;
+      resizeSelected();
+      return;
+    }
+  }
+}
+
+void DisplayArrangementModel::setScale(double percentage) {
+  if (!editable() || !configurable_ || draft_.isEmpty() || !std::isfinite(percentage)) return;
+  if (percentage < 100 || percentage > 300) {
+    notice_ = tr("Enter a scale between 100% and 300%.");
+    emit changed();
+    return;
+  }
+  draft_[selected_].scale = qRound(percentage * 120 / 100) / 120.f;
+  resizeSelected();
+}
+
+namespace {
+// Preserve alignment on the axis parallel to the shared edge. For an
+// arbitrary offset keep at least one logical pixel of edge in common.
+int alignedOffset(int offset, int oldSpan, int span, int other) {
+  if (offset == 0) return 0;
+  if (offset == oldSpan - other) return span - other;
+  if (qAbs(2 * offset - (oldSpan - other)) <= 1) return (span - other) / 2;
+  return qBound(1 - other, offset, span - 1);
+}
+}  // namespace
+
+void DisplayArrangementModel::resizeSelected() {
+  notice_.clear();
+  const auto before = draft_;
+  auto& output = draft_[selected_];
+  auto pixels = output.currentMode.pixels;
+  if (output.transform & 1) pixels.transpose();
+  // wlroots divides transformed pixels by a float and truncates each axis.
+  output.geometry.setSize({int(pixels.width() / output.scale), int(pixels.height() / output.scale)});
+
+  // Breadth-first traversal gives the shortest chain priority in cycles.
+  QList<int> queue{selected_};
+  QSet<int> placed{selected_};
+  while (!queue.isEmpty()) {
+    const int index = queue.takeFirst();
+    const auto a = before.at(index).geometry;
+    const auto now = draft_.at(index).geometry;
+    for (int i = 0; i < draft_.size(); ++i) {
+      if (placed.contains(i)) continue;
+      const auto b = before.at(i).geometry;
+      if (a.intersects(b)) continue;
+      auto& next = draft_[i].geometry;
+      if (a.adjusted(-1, 0, 1, 0).intersects(b)) {
+        next.moveTo(b.x() > a.x() ? now.right() + 1 : now.x() - b.width(),
+                    now.y() + alignedOffset(b.y() - a.y(), a.height(), now.height(), b.height()));
+      } else if (a.adjusted(0, -1, 0, 1).intersects(b)) {
+        next.moveTo(now.x() + alignedOffset(b.x() - a.x(), a.width(), now.width(), b.width()),
+                    b.y() > a.y() ? now.bottom() + 1 : now.y() - b.height());
+      } else {
+        continue;
+      }
+      placed.insert(i);
+      queue.append(i);
+    }
+  }
+  emit changed();
 }

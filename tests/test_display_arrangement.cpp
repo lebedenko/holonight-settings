@@ -19,6 +19,25 @@ class FakeArrangement : public OutputArrangement {
     emit result(Result::Previewing);
     emit changed();
   }
+  void previewConfiguration(quint32 generation, const QList<OutputConfiguration>& outputs) override {
+    ASSERT_EQ(generation, state.generation);
+    before = state;
+    for (int i = 0; i < outputs.size(); ++i) {
+      auto& output = state.outputs[i];
+      const auto& request = outputs.at(i);
+      for (const auto& mode : std::as_const(output.modes))
+        if (mode.id == request.modeId) output.currentMode = mode;
+      if (request.scale120) output.scale = request.scale120 / 120.f;
+      auto pixels = output.currentMode.pixels;
+      if (output.transform & 1) pixels.transpose();
+      output.geometry = {request.position,
+                         QSize(int(pixels.width() / output.scale), int(pixels.height() / output.scale))};
+    }
+    ++state.generation;
+    state.busy = state.ownsPreview = true;
+    emit result(Result::Previewing);
+    emit changed();
+  }
   void confirm(quint32 generation) override {
     ASSERT_EQ(generation, state.generation);
     state.busy = false;
@@ -75,5 +94,67 @@ TEST(DisplayArrangement, TransactionsAndExternalUpdates) {
   emit api.changed();
   EXPECT_FALSE(model.available());
   EXPECT_FALSE(model.editable());
+}
+TEST(DisplayArrangement, FractionalStackAndModes) {
+  FakeArrangement api;
+  auto& laptop = api.state.outputs[0];
+  laptop.geometry = {0, 0, 2560, 1600};
+  laptop.currentMode = {1, {2560, 1600}, 240000, true};
+  laptop.modes = {laptop.currentMode,
+                  {2, {2560, 1600}, 60000, false},
+                  {3, {1920, 1080}, 59940, true},
+                  {4, {1920, 1080}, 60000, false},
+                  {5, {1920, 1080}, 59940, false}};
+  api.state.outputs[1].geometry = {-640, 1600, 3840, 2160};
+  api.state.outputs[1].currentMode = {0, {3840, 2160}, 59940, false};
+  api.state.supportsConfiguration = true;
+  DisplayArrangementModel model(&api, nullptr);
+  auto choices = [&] { return model.configuration()["resolutions"].toList(); };
+  ASSERT_EQ(choices().size(), 2);
+  EXPECT_EQ(choices()[1].toMap()["id"].toInt(), 3);
+  model.setMode(2);
+  EXPECT_EQ(choices()[1].toMap()["id"].toInt(), 4);
+  model.setMode(3);
+  auto rates = model.configuration()["rates"].toList();
+  ASSERT_EQ(rates.size(), 2);
+  EXPECT_TRUE(rates[1].toMap()["label"].toString().contains("59.94"));
+  model.setScale(125);
+  model.setMode(1);
+  EXPECT_EQ(model.monitors()[0].toMap()["rect"].toRect(), QRect(0, 0, 2048, 1280));
+  EXPECT_EQ(model.monitors()[1].toMap()["rect"].toRect(), QRect(-896, 1280, 3840, 2160));
+  model.apply();
+  EXPECT_EQ(api.state.outputs[0].scale, 1.25f);
+  model.finish(false);
+  EXPECT_FALSE(model.dirty());
+  model.setScale(133);
+  EXPECT_EQ(model.configuration()["percentage"].toDouble(), 133.33);
+  model.reset();
+  model.apply();
+  model.finish(true);
+  EXPECT_EQ(api.state.outputs[0].scale, 160 / 120.f);
+  model.select(1);
+  EXPECT_EQ(choices().size(), 1);
+  EXPECT_TRUE(model.configuration()["rates"].toList()[0].toMap()["label"].toString().contains("custom"));
+  api.state.outputs.swapItemsAt(0, 1);
+  emit api.changed();
+  EXPECT_EQ(model.selected(), 0);
+}
+
+TEST(DisplayArrangement, PreserveExternalScaleAndTransform) {
+  FakeArrangement api;
+  api.state.supportsConfiguration = true;
+  auto& output = api.state.outputs[0];
+  output.currentMode = {1, {720, 1280}, 60000, true};
+  output.modes = {output.currentMode};
+  output.scale = 0.8f;
+  output.transform = 1;
+  DisplayArrangementModel model(&api, nullptr);
+  model.setScale(301);
+  model.setMode(99);
+  EXPECT_FALSE(model.dirty());
+  model.setScale(150);
+  EXPECT_EQ(model.monitors().first().toMap()["rect"].toRect().size(), QSize(853, 480));
+  model.cancel();
+  EXPECT_EQ(model.configuration()["percentage"].toInt(), 80);
 }
 }  // namespace

@@ -10,6 +10,9 @@
 class DisplayArrangementModel : public QObject {
   Q_OBJECT
   QML_ELEMENT
+  Q_PROPERTY(bool configurable READ configurable NOTIFY changed)
+  Q_PROPERTY(int selected READ selected WRITE select NOTIFY changed)
+  Q_PROPERTY(QVariantMap configuration READ configuration NOTIFY changed)
   Q_PROPERTY(bool available READ available NOTIFY changed)
   Q_PROPERTY(bool editable READ editable NOTIFY changed)
   Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
@@ -23,6 +26,12 @@ class DisplayArrangementModel : public QObject {
  public:
   explicit DisplayArrangementModel(QObject* parent = nullptr);
   DisplayArrangementModel(OutputArrangement* api, QObject* parent);
+  bool configurable() const { return configurable_; }
+  int selected() const { return selected_; }
+  void select(int index);
+  QVariantMap configuration() const;
+  Q_INVOKABLE void setMode(quint32 id);
+  Q_INVOKABLE void setScale(double percentage);
   bool available() const { return api_ && api_->available(); }
   bool editable() const { return available() && !pending_ && !busy_ && !previewing_; }
   bool dirty() const { return draft_ != committed_; }
@@ -44,6 +53,7 @@ class DisplayArrangementModel : public QObject {
   void snapshotReplaced();
 
  private:
+  void resizeSelected();
   void refresh();
   void result(OutputArrangement::Result status);
   QString validation() const;
@@ -51,6 +61,8 @@ class DisplayArrangementModel : public QObject {
   QList<DesktopOutput> committed_;
   QList<DesktopOutput> draft_;
   quint32 generation_ = 0;
+  int selected_ = 0;
+  bool configurable_ = false;
   bool pending_ = false;
   bool busy_ = false;
   bool previewing_ = false;

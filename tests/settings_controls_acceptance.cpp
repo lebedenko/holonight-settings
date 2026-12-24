@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJSValue>
+#include <QProcess>
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -591,6 +592,28 @@ void verifyDisplays(QQuickWindow* window) {
   require(QTest::qWaitFor([&] { return nav->property("displaysAvailable").toBool(); }), "Missing Displays page");
   set(window, "currentPage", "displays");
   QTest::qWait(350);
+  require(!named(window, "displayResolution")->property("enabled").toBool(), "Headless resolution editable");
+  require(!named(window, "displayRefresh")->property("enabled").toBool(), "Headless refresh editable");
+  auto* scale = named(window, "displayScale");
+  require(scale->property("count").toInt() == 13, "Missing scale presets");
+  // Only exercise compositor writes in the disposable headless harness.
+  if (qEnvironmentVariableIsSet("HOLONIGHT_DISPLAY_RENDER")) {
+    for (double factor : {1., 1.25, 1.5, 2., 1.}) {
+      const QString mode = factor == 1. ? "1280x720" : "2560x1600";
+      const QString offset = QString::number(int((factor == 1. ? 1280 : 2560) / factor)) + ",0";
+      require(QProcess::execute("wlr-randr",
+                                {"--output", "HEADLESS-2", "--custom-mode", mode, "--scale", QString::number(factor),
+                                 "--pos", "0,0", "--output", "HEADLESS-1", "--custom-mode", mode, "--scale",
+                                 QString::number(factor), "--pos", offset}) == 0,
+              "Cannot set headless scale");
+      require(QTest::qWaitFor([&] { return qFuzzyCompare(window->devicePixelRatio(), factor); }),
+              "Missing scale event");
+      QTest::qWait(250);
+      const auto image = window->grabWindow();
+      require(!image.isNull() && scale->property("visible").toBool(), "Display controls did not render");
+      qInfo() << "Rendered Displays" << factor << image.size();
+    }
+  }
   auto* tile = qobject_cast<QQuickItem*>(named(window, "displayTile-1"));
   require(tile && tile->isVisible(), "Invisible output");
   click(window, tile);
@@ -599,6 +622,23 @@ void verifyDisplays(QQuickWindow* window) {
   require(apply->property("enabled").toBool(), "Keyboard move failed");
   QTest::keyClick(window, Qt::Key_Escape);
   require(!apply->property("enabled").toBool(), "Escape did not cancel");
+  const auto originalSize = window->size();
+  window->resize(420, originalSize.height());
+  QTest::qWait(200);
+  require(QMetaObject::invokeMethod(scale, "activated", Q_ARG(int, 3)), "Select 125%");
+  auto* page = named(window, "contentPage-displays");
+  auto* model = objectProperty(page, "arrangement");
+  require(model->property("canApply").toBool(), "Scale did not produce valid layout");
+  invoke(model, "apply");
+  require(QTest::qWaitFor([&] { return named(window, "compactRevert")->property("visible").toBool(); }),
+          "Missing compact confirmation");
+  auto* compact = qobject_cast<QQuickItem*>(named(window, "compactRevert"))->window();
+  require(compact && compact != window, "Confirmation must fit independently");
+  require(QTest::qWaitForWindowActive(compact), "Compact confirmation did not activate");
+  QTest::keyClick(compact, Qt::Key_Escape);
+  require(QTest::qWaitFor([&] { return model->property("editable").toBool(); }), "Compact Escape failed");
+  window->resize(originalSize);
+  QTest::qWait(250);
   const auto center = tile->mapToScene(tile->boundingRect().center()).toPoint();
   QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, center);
   QTest::mouseMove(window, center + QPoint(3, 40));

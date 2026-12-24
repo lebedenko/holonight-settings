@@ -93,8 +93,13 @@ void verifyServiceStartup() try {
     require(controller != nullptr && controller->target() == -1,
             "Wallpaper action did not pass the connector to the picker");
   }
-  require(window->isVisible() && QGuiApplication::topLevelWindows().size() == 1,
-          "Cold action did not open exactly one visible window");
+  require(window->isVisible(), "Cold action did not show the requested window");
+  // Settings also owns a hidden transient dialog for display confirmation.
+  for (auto* other : QGuiApplication::topLevelWindows()) {
+    if (other != window) {
+      require(!other->isVisible() && other->transientParent() == window, "Cold action created an unexpected window");
+    }
+  }
   require(QTest::qWaitForWindowActive(window), "The activated window did not receive keyboard focus");
   require(window->close(), "Closing the activated window failed");
   QTextStream(stdout) << "WALLPAPER_ACCEPTANCE_OK\n";

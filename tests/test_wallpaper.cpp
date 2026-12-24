@@ -45,12 +45,108 @@ TEST(WallpaperControllerTest, EncodesEscapesAsARealStringArray) {
   ASSERT_TRUE(decoded);
   EXPECT_EQ(decoded.value->background.images, paths);
 }
-TEST(WallpaperControllerTest, MaterializesFallbackAndPreservesTrailingAssignments) {
-  EXPECT_EQ(WallpaperController::assign({"a"}, 3, 1, "b", false), (QStringList{"a", "b", "a"}));
-  EXPECT_EQ(WallpaperController::assign({"a", "b", "c", "d"}, 2, 1, "x", false), (QStringList{"a", "x", "c", "d"}));
-  EXPECT_EQ(WallpaperController::assign({}, 2, 1, "x", false), (QStringList{"", "x"}));
-  EXPECT_EQ(WallpaperController::assign({"a", "b"}, 2, 1, "x", true), (QStringList{"x"}));
-  EXPECT_EQ(WallpaperController::assign({"a"}, 2, -1, "x", false), (QStringList{"a"}));
+TEST(WallpaperControllerTest, FirstIndividualApplyCapturesVisibleLegacyAssignments) {
+  QTemporaryDir folder;
+  const auto config = folder.filePath("shell.toml");
+  const QByteArray legacy = "[background]\nimages = ['~/missing', '', 'trailing'] # preserve\ncustom = true\n";
+  write(config, legacy);
+  WallpaperController controller(nullptr, config);
+  controller.setDisplays({"eDP-1", "DP-3"}, "eDP-1");
+  controller.reopen("DP-3");
+  const auto wall = image(folder.path(), "one\"\\.png");
+  controller.select(wall);
+  QFile file(config);
+  ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+  EXPECT_EQ(file.readAll(), legacy);
+  controller.discard();
+  EXPECT_TRUE(controller.selectedPath().isEmpty());
+  EXPECT_FALSE(controller.canApply());
+  controller.select(wall);
+  controller.setDisplays({"DP-3", "eDP-1"}, "DP-3");
+  EXPECT_EQ(controller.target(), 0);
+  EXPECT_EQ(controller.selectedPath(), wall);
+  ASSERT_TRUE(controller.apply()) << controller.error().toStdString();
+  file.close();
+  ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+  EXPECT_TRUE(file.readAll().contains("images = ['~/missing', '', 'trailing'] # preserve\ncustom = true"));
+  WallpaperController restored(nullptr, config);
+  restored.setDisplays({"DP-3", "eDP-1", "new"}, "DP-3");
+  restored.reopen("DP-3");
+  EXPECT_EQ(restored.currentPath(), wall);
+  EXPECT_EQ(restored.currentImage(), restored.selectedImage());
+  restored.setTarget(1);
+  EXPECT_EQ(restored.currentPath(), QDir::homePath() + "/missing");
+  restored.setTarget(2);
+  EXPECT_EQ(restored.currentPath(), "trailing");
+}
+
+TEST(WallpaperControllerTest, PendingAndDisconnectedAssignmentsSurviveUntilSharedApply) {
+  QTemporaryDir folder;
+  const auto config = folder.filePath("shell.toml");
+  WallpaperController controller(nullptr, config);
+  controller.setDisplays({"eDP-1", "DP-3"}, "eDP-1");
+  const auto laptop = image(folder.path(), "one.png");
+  const auto external = image(folder.path(), "two.png");
+  controller.setTarget(0);
+  controller.select(laptop);
+  controller.setTarget(1);
+  controller.select(external);
+  controller.setDisplays({"eDP-1"}, "eDP-1");
+  EXPECT_EQ(controller.target(), -1);
+  EXPECT_FALSE(controller.apply());
+  controller.setDisplays({"DP-3", "eDP-1"}, "eDP-1");
+  EXPECT_EQ(controller.target(), -1);
+  controller.reopen("DP-3");
+  EXPECT_EQ(controller.selectedPath(), external);
+  controller.setDisplays({"eDP-1"}, "eDP-1");
+  controller.setTarget(0);
+  EXPECT_EQ(controller.selectedPath(), laptop);
+  ASSERT_TRUE(controller.apply()) << controller.error().toStdString();
+  const auto other = image(folder.path(), "three.png");
+  controller.select(other);
+  ASSERT_TRUE(controller.apply());
+  controller.setDisplays({"eDP-1", "DP-3"}, "DP-3");
+  controller.setTarget(1);
+  EXPECT_EQ(controller.currentPath(), external);
+  controller.setDisplays({"eDP-1"}, "eDP-1");
+  controller.setTarget(0);
+  controller.setAllDisplays(true);
+  ASSERT_TRUE(controller.apply()) << controller.error().toStdString();
+  controller.setDisplays({"DP-3", "eDP-1", "new"}, "DP-3");
+  controller.setTarget(0);
+  EXPECT_EQ(controller.currentPath(), other);
+  controller.setTarget(2);
+  EXPECT_EQ(controller.currentPath(), other);
+  QFile file(config);
+  ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+  EXPECT_FALSE(file.readAll().contains("DP-3"));
+}
+
+TEST(WallpaperControllerTest, MappingConflictCanReloadOrKeepOnlyEditedConnectors) {
+  QTemporaryDir folder;
+  const auto config = folder.filePath("shell.toml");
+  WallpaperController controller(nullptr, config);
+  controller.setDisplays({"eDP-1", "DP-3"}, "eDP-1");
+  controller.setTarget(0);
+  const auto path = image(folder.path(), "one.png");
+  controller.select(path);
+  write(config, "[background]\nmonitor_images=[{connector='DP-3',path='offline'} # keep note\n]\n");
+  EXPECT_FALSE(controller.apply());
+  EXPECT_TRUE(controller.conflict());
+  controller.resolve(true);
+  ASSERT_TRUE(controller.apply()) << controller.error().toStdString();
+  controller.setTarget(1);
+  EXPECT_EQ(controller.currentPath(), "offline");
+  QFile file(config);
+  ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+  EXPECT_TRUE(file.readAll().contains("# keep note"));
+  controller.select(path);
+  write(config, "[background]\nmonitor_images=[{connector='DP-3',path='other'}]\n");
+  controller.reload();
+  EXPECT_TRUE(controller.conflict());
+  controller.resolve(false);
+  EXPECT_EQ(controller.selectedPath(), "other");
+  EXPECT_FALSE(controller.canApply());
 }
 TEST(WallpaperControllerTest, SavesOnlyWallpaperAndPreservesConcurrentUnrelatedEdits) {
   QTemporaryDir folder;

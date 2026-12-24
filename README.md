@@ -118,8 +118,13 @@ the arrow keys and press Enter to select it. Thumbnails fill their frames.
 The preview shows the complete image, its dimensions and file size. Use the
 heart beside the title to add or remove a favorite.
 
-Choose a **Display** and press **Apply**. **Apply to all displays** keeps the
-shell's last-image fallback. **Close** discards unapplied assignments. Added folders and
+Choose a **Display** and press **Apply** to save by connector name. The first
+individual Apply captures the wallpapers currently shown on connected displays.
+Check them before applying if the screen order has changed. Disconnecting a display
+preserves its wallpaper and pending choices. If the target disappears, select a
+display again. **Apply to all displays** replaces every assignment, including
+disconnected displays, with one shared image. **Close** discards unapplied assignments.
+Added folders and
 favorites persist in `$XDG_CONFIG_HOME/holonight/settings-wallpapers.ini`.
 
 The **HoloNight** entry combines images from `/usr/share/backgrounds/holonight/`

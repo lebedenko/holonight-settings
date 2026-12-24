@@ -7,6 +7,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <holonight/document_watcher.h>
+#include <holonight_shell_config/config_structs.h>
 
 class WallpaperController : public QObject {
   Q_OBJECT
@@ -43,18 +44,24 @@ class WallpaperController : public QObject {
   Q_INVOKABLE void resolve(bool keepPending);
   Q_INVOKABLE void reload();
   static HoloNight::Config::Value encodeImages(const QStringList& images);
-  static QStringList assign(const QStringList& images, int count, int target, const QString& path, bool all);
+  void setDisplays(const QStringList& connectors, const QString& primary);
  Q_SIGNALS:
   void stateChanged();
   void openRequested();
 
  private:
+  using Background = HoloNight::ShellConfig::BackgroundConfig;
   void updateDisplays();
+  void clearPending();
+  [[nodiscard]] Background pending() const;
+  [[nodiscard]] QStringList selections() const;
   Holonight::DocumentWatcher watcher_;
   HoloNight::Config::DocumentSnapshot snapshot_;
-  std::optional<HoloNight::Config::Value> baseline_;
-  QStringList applied_;
-  QStringList pending_;
+  Background applied_;
+  Background baseline_;
+  QMap<QString, QString> captured_;
+  QMap<QString, QString> edits_;
+  QString shared_path_;
   QStringList displays_;
   QString error_;
   QString invalid_image_;

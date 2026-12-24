@@ -70,6 +70,7 @@ Controls.ScrollView {
 
                     required property int index
                     readonly property var monitor: root.monitors[index]
+                    visible: monitor?.enabled ?? false
                     readonly property rect geometry: monitor?.rect ?? Qt.rect(0, 0, 0, 0)
                     readonly property bool selected: root.selected === index
                     readonly property string dimensions: qsTr("%1 × %2").arg(geometry.width).arg(geometry.height)
@@ -130,16 +131,57 @@ Controls.ScrollView {
             }
         }
 
-        HnLabel {
+        Repeater {
+            model: root.arrangement.supportsEnablement ? root.monitors.length : 0
+            delegate: RowLayout {
+                id: inactive
+                required property int index
+                readonly property var monitor: root.monitors[index]
+                visible: monitor?.enabled === false
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                Layout.fillWidth: true
+                HnLabel {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    rawText: qsTr("%1 (disabled)").arg(inactive.monitor?.name ?? "")
+                }
+                Controls.Button {
+                    objectName: "enableDisplay-" + inactive.index
+                    text: qsTr("Enable")
+                    Accessible.name: qsTr("Enable %1").arg(inactive.monitor?.name ?? "")
+                    enabled: root.arrangement.editable
+                    onClicked: {
+                        root.arrangement.setEnabled(inactive.index, true)
+                        enabledSwitch.forceActiveFocus(Qt.TabFocusReason)
+                    }
+                }
+            }
+        }
+
+        RowLayout {
             Layout.leftMargin: 16
+            Layout.rightMargin: 16
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            rawText: root.monitors[root.selected]?.description ?? ""
+            HnLabel {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                rawText: root.monitors[root.selected]?.description ?? ""
+            }
+            Controls.Switch {
+                id: enabledSwitch
+                objectName: "displayEnabled"
+                visible: root.arrangement.supportsEnablement
+                enabled: root.arrangement.editable && (root.config.canToggle ?? false)
+                checked: root.monitors[root.selected]?.enabled ?? false
+                text: qsTr("Enabled")
+                onToggled: root.arrangement.setEnabled(root.selected, checked)
+            }
         }
 
         GridLayout {
             visible: root.arrangement.configurable
-            enabled: root.arrangement.editable
+            enabled: root.arrangement.editable && (root.monitors[root.selected]?.enabled ?? false)
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16

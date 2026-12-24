@@ -11,6 +11,7 @@
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QSet>
 #include <QTest>
 #include <QTextStream>
@@ -622,6 +623,38 @@ void verifyDisplays(QQuickWindow* window) {
   require(apply->property("enabled").toBool(), "Keyboard move failed");
   QTest::keyClick(window, Qt::Key_Escape);
   require(!apply->property("enabled").toBool(), "Escape did not cancel");
+  if (qEnvironmentVariableIsSet("HOLONIGHT_DISPLAY_RENDER")) {
+    auto* page = named(window, "contentPage-displays");
+    auto* model = objectProperty(page, "arrangement");
+    const auto monitors = model->property("monitors").toList();
+    const auto host = window->screen()->name();
+    const int index = monitors.first().toMap()["name"].toString() == host ? 0 : 1;
+    require(monitors.at(index).toMap()["name"].toString() == host, "Cannot identify Settings monitor");
+    set(model, "selected", index);
+    auto* toggle = qobject_cast<QQuickItem*>(named(window, "displayEnabled"));
+    require(toggle && toggle->isVisible() && toggle->isEnabled(), "Missing enablement switch");
+    toggle->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Space);
+    auto* enable = qobject_cast<QQuickItem*>(named(window, index ? "enableDisplay-1" : "enableDisplay-0"));
+    require(enable && enable->isVisible() && !scale->property("enabled").toBool(), "Disabled display controls");
+    enable->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Space);
+    require(!enable->isVisible() && !apply->property("enabled").toBool(), "Keyboard enable failed");
+    QTest::keyClick(window, Qt::Key_Space);
+    set(model, "selected", 1 - index);
+    require(!toggle->isEnabled(), "Last screen can be disabled");
+    invoke(model, "apply");
+    require(QTest::qWaitFor([&] {
+              return QGuiApplication::screens().size() == 1 && window->screen()->name() != host &&
+                     window->isExposed() && named(window, "revertArrangement")->property("visible").toBool();
+            }),
+            "Settings confirmation did not follow the active screen");
+    click(window, named(window, "revertArrangement"));
+    require(
+        QTest::qWaitFor([&] { return QGuiApplication::screens().size() == 2 && model->property("editable").toBool(); }),
+        "Disable preview did not revert");
+    click(window, tile);
+  }
   const auto originalSize = window->size();
   window->resize(420, originalSize.height());
   QTest::qWait(200);

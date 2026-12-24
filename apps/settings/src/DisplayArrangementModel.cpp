@@ -25,6 +25,7 @@ DisplayArrangementModel::DisplayArrangementModel(OutputArrangement* api, QObject
 
 void DisplayArrangementModel::refresh() {
   const auto snapshot = api_->snapshot();
+  supportsEnablement_ = snapshot.supportsEnablement;
   configurable_ = snapshot.supportsConfiguration;
   generation_ = snapshot.generation;
   busy_ = snapshot.busy;
@@ -79,25 +80,34 @@ void DisplayArrangementModel::result(OutputArrangement::Result status) {
 QVariantList DisplayArrangementModel::monitors() const {
   QVariantList items;
   for (const auto& output : draft_) {
-    items.append(
-        QVariantMap{{"name", output.connector}, {"description", output.description}, {"rect", output.geometry}});
+    items.append(QVariantMap{{"name", output.connector},
+                             {"description", output.description},
+                             {"rect", output.geometry},
+                             {"enabled", output.enabled}});
   }
   return items;
 }
 
 QRect DisplayArrangementModel::bounds() const {
   QRect box;
-  for (const auto& output : draft_) box |= output.geometry;
+  for (const auto& output : draft_)
+    if (output.enabled) box |= output.geometry;
   return box;
 }
 
 QString DisplayArrangementModel::validation() const {
+  const auto active = activeCount();
+  if (!active && !draft_.empty()) return tr("Keep at least one display enabled.");
+  QList<int> queue;
   QList<QList<int>> neighbors(draft_.size());
   for (int i = 0; i < draft_.size(); ++i) {
+    if (!draft_.at(i).enabled) continue;
+    if (queue.empty()) queue.append(i);
     const auto a = draft_.at(i).geometry;
     if (a.isEmpty() || qAbs(qint64(a.x())) > 1000000 || qAbs(qint64(a.y())) > 1000000)
       return tr("Move displays closer to the desktop origin or reset the arrangement.");
     for (int j = 0; j < i; ++j) {
+      if (!draft_.at(j).enabled) continue;
       const auto b = draft_.at(j).geometry;
       if (a.intersects(b)) return tr("Displays must not overlap.");
       if (a.adjusted(-1, 0, 1, 0).intersects(b) || a.adjusted(0, -1, 0, 1).intersects(b)) {
@@ -107,15 +117,13 @@ QString DisplayArrangementModel::validation() const {
     }
   }
   QSet<int> reached;
-  QList<int> queue;
-  if (!draft_.empty()) queue.append(0);
   while (!queue.empty()) {
     const int i = queue.takeLast();
     if (reached.contains(i)) continue;
     reached.insert(i);
     queue.append(neighbors.at(i));
   }
-  return reached.size() == draft_.size() ? QString{} : tr("Join all displays along shared edges.");
+  return reached.size() == active ? QString{} : tr("Join all displays along shared edges.");
 }
 
 QString DisplayArrangementModel::message() const {
@@ -125,14 +133,14 @@ QString DisplayArrangementModel::message() const {
 }
 
 void DisplayArrangementModel::move(int index, QPoint position, int tolerance) {
-  if (!editable() || index < 0 || index >= draft_.size()) return;
+  if (!editable() || index < 0 || index >= draft_.size() || !draft_.at(index).enabled) return;
   notice_.clear();
   const auto size = draft_.at(index).geometry.size();
   auto snap = [&](int value, int length, bool horizontal) {
     int best = value;
     int distance = tolerance + 1;
     for (int i = 0; i < draft_.size(); ++i) {
-      if (i == index) continue;
+      if (i == index || !draft_.at(i).enabled) continue;
       const auto rect = draft_.at(i).geometry;
       const int start = horizontal ? rect.x() : rect.y();
       const int span = horizontal ? rect.width() : rect.height();
@@ -159,6 +167,7 @@ void DisplayArrangementModel::reset() {
   notice_.clear();
   int x = 0;
   for (auto& output : draft_) {
+    if (!output.enabled) continue;
     output.geometry.moveTo(x, 0);
     x += output.geometry.width();
   }
@@ -184,7 +193,7 @@ void DisplayArrangementModel::apply() {
       const auto& output = draft_.at(i);
       const auto& original = committed_.at(i);
       outputs.append({output.geometry.topLeft(), output.currentMode.id,
-                      output.scale == original.scale ? 0 : qRound(output.scale * 120)});
+                      output.scale == original.scale ? 0 : qRound(output.scale * 120), output.enabled});
     }
     api_->previewConfiguration(generation_, outputs);
   } else {
@@ -249,15 +258,45 @@ QVariantMap DisplayArrangementModel::configuration() const {
     if (size == current.pixels) resolution = resolutions.size();
     resolutions.append(QVariantMap{{"label", label}, {"id", size == current.pixels ? current.id : best->id}});
   }
-  return {{"resolutions", resolutions},
+  return {{"canToggle", !output.enabled || activeCount() > 1},
+          {"resolutions", resolutions},
           {"resolution", resolution},
           {"rates", rates},
           {"rate", rate},
           {"percentage", qRound(output.scale * 10000) / 100.}};
 }
 
+qsizetype DisplayArrangementModel::activeCount() const {
+  return std::ranges::count(draft_, true, &DesktopOutput::enabled);
+}
+
+void DisplayArrangementModel::setEnabled(int index, bool enabled) {
+  if (!editable() || !supportsEnablement_ || index < 0 || index >= draft_.size() ||
+      draft_.at(index).enabled == enabled || (!enabled && activeCount() <= 1))
+    return;
+
+  notice_.clear();
+  selected_ = index;
+  auto& output = draft_[index];
+  output.enabled = enabled;
+  if (enabled && !validation().isEmpty()) {
+    // Align with a rightmost active screen so there is a shared edge even in a stack.
+    const DesktopOutput* right = nullptr;
+    for (const auto& other : std::as_const(draft_)) {
+      if (!other.enabled || &other == &output) continue;
+      if (!right || other.geometry.right() > right->geometry.right()) right = &other;
+    }
+    if (right) output.geometry.moveTo(right->geometry.right() + 1, right->geometry.y());
+  }
+  if (!validation().isEmpty()) {
+    reset();
+    return;
+  }
+  emit changed();
+}
+
 void DisplayArrangementModel::setMode(quint32 id) {
-  if (!editable() || !configurable_ || draft_.isEmpty()) return;
+  if (!editable() || !configurable_ || draft_.isEmpty() || !draft_.at(selected_).enabled) return;
   auto& output = draft_[selected_];
   for (const auto& mode : std::as_const(output.modes)) {
     if (mode.id == id) {
@@ -269,7 +308,8 @@ void DisplayArrangementModel::setMode(quint32 id) {
 }
 
 void DisplayArrangementModel::setScale(double percentage) {
-  if (!editable() || !configurable_ || draft_.isEmpty() || !std::isfinite(percentage)) return;
+  if (!editable() || !configurable_ || draft_.isEmpty() || !draft_.at(selected_).enabled || !std::isfinite(percentage))
+    return;
   if (percentage < 100 || percentage > 300) {
     notice_ = tr("Enter a scale between 100% and 300%.");
     emit changed();
@@ -307,7 +347,7 @@ void DisplayArrangementModel::resizeSelected() {
     const auto a = before.at(index).geometry;
     const auto now = draft_.at(index).geometry;
     for (int i = 0; i < draft_.size(); ++i) {
-      if (placed.contains(i)) continue;
+      if (placed.contains(i) || !before.at(i).enabled) continue;
       const auto b = before.at(i).geometry;
       if (a.intersects(b)) continue;
       auto& next = draft_[i].geometry;

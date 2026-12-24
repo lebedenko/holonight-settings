@@ -27,6 +27,7 @@ class FakeArrangement : public OutputArrangement {
       const auto& request = outputs.at(i);
       for (const auto& mode : std::as_const(output.modes))
         if (mode.id == request.modeId) output.currentMode = mode;
+      output.enabled = request.enabled;
       if (request.scale120) output.scale = request.scale120 / 120.f;
       auto pixels = output.currentMode.pixels;
       if (output.transform & 1) pixels.transpose();
@@ -95,6 +96,51 @@ TEST(DisplayArrangement, TransactionsAndExternalUpdates) {
   EXPECT_FALSE(model.available());
   EXPECT_FALSE(model.editable());
 }
+TEST(DisplayArrangement, EnablementDraftAndLastDisplay) {
+  FakeArrangement api;
+  api.state.supportsConfiguration = true;
+  for (auto& output : api.state.outputs) output.currentMode.pixels = output.geometry.size();
+  DisplayArrangementModel model(&api, nullptr);
+  model.setEnabled(0, false);
+  EXPECT_FALSE(model.dirty());
+  api.state.supportsEnablement = true;
+  emit api.changed();
+  model.setEnabled(0, false);
+  model.setScale(125);
+  model.move(0, {-100, 80}, 0);
+  model.setEnabled(1, false);
+  EXPECT_EQ(model.bounds(), api.state.outputs[1].geometry);
+  EXPECT_TRUE(model.canApply());
+  model.setEnabled(0, true);
+  EXPECT_FALSE(model.dirty());
+  model.setEnabled(0, false);
+  model.apply();
+  EXPECT_FALSE(api.state.outputs[0].enabled);
+  model.finish(false);
+  EXPECT_FALSE(model.dirty());
+  model.setEnabled(0, false);
+  model.apply();
+  model.finish(true);
+  model.reset();
+  model.setEnabled(0, true);
+  EXPECT_EQ(model.monitors()[0].toMap()["rect"].toRect(), QRect(800, 0, 1600, 900));
+  model.cancel();
+  EXPECT_EQ(model.bounds(), QRect(1600, 0, 800, 1200));
+}
+
+TEST(DisplayArrangement, RemovingBridgeRepairsLayout) {
+  FakeArrangement api;
+  api.state.supportsConfiguration = api.state.supportsEnablement = true;
+  api.state.outputs.append({"DP-3", "Third", {2400, 0, 640, 480}});
+  DisplayArrangementModel model(&api, nullptr);
+  model.setEnabled(1, false);
+  EXPECT_TRUE(model.canApply());
+  EXPECT_EQ(model.bounds(), QRect(0, 0, 2240, 900));
+  model.setEnabled(1, true);
+  EXPECT_EQ(model.monitors()[1].toMap()["rect"].toRect().x(), 2240);
+  EXPECT_TRUE(model.canApply());
+}
+
 TEST(DisplayArrangement, FractionalStackAndModes) {
   FakeArrangement api;
   auto& laptop = api.state.outputs[0];

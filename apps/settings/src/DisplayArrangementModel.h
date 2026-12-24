@@ -10,6 +10,7 @@
 class DisplayArrangementModel : public QObject {
   Q_OBJECT
   QML_ELEMENT
+  Q_PROPERTY(bool supportsEnablement READ supportsEnablement NOTIFY changed)
   Q_PROPERTY(bool configurable READ configurable NOTIFY changed)
   Q_PROPERTY(int selected READ selected WRITE select NOTIFY changed)
   Q_PROPERTY(QVariantMap configuration READ configuration NOTIFY changed)
@@ -26,6 +27,8 @@ class DisplayArrangementModel : public QObject {
  public:
   explicit DisplayArrangementModel(QObject* parent = nullptr);
   DisplayArrangementModel(OutputArrangement* api, QObject* parent);
+  bool supportsEnablement() const { return supportsEnablement_; }
+  Q_INVOKABLE void setEnabled(int index, bool enabled);
   bool configurable() const { return configurable_; }
   int selected() const { return selected_; }
   void select(int index);
@@ -53,6 +56,7 @@ class DisplayArrangementModel : public QObject {
   void snapshotReplaced();
 
  private:
+  qsizetype activeCount() const;
   void resizeSelected();
   void refresh();
   void result(OutputArrangement::Result status);
@@ -62,6 +66,7 @@ class DisplayArrangementModel : public QObject {
   QList<DesktopOutput> draft_;
   quint32 generation_ = 0;
   int selected_ = 0;
+  bool supportsEnablement_ = false;
   bool configurable_ = false;
   bool pending_ = false;
   bool busy_ = false;

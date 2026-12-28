@@ -46,7 +46,9 @@ accepts exact names, one per line. A blank include list means all calendars,
 then exclusions apply.
 
 Use the account menu to edit, sync or remove a source. **Done** stages an edit.
-**Save** writes changes and stores new passwords in the system keyring.
+**Save** writes changes and stores subscription URLs and new passwords in the system keyring.
+Leave the subscription URL blank to keep or retest it. Existing plaintext
+entries stay unchanged until you replace the URL or remove and re-add the subscription.
 Leave the password blank to keep it on the same server. Changing the server
 origin requires a new password. **Discard Changes** reloads saved accounts.
 Removing a source leaves the remote events intact. When Shell is stopped,

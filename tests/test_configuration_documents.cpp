@@ -632,22 +632,55 @@ TEST(ConfigurationDocuments, CalendarPreservesStableIdsFiltersAndSensitiveValues
 TEST(ConfigurationDocuments, CalendarNormalizesSubscriptionsAndRedactsConflicts) {
   QTemporaryDir dir;
   auto path = dir.filePath("preferences.toml");
-  ShellSettingsEditModel shell;
-  ShellConfigFileService files(&shell, path);
-  ASSERT_TRUE(files.load());
-  auto* calendar = files.calendar();
-  EXPECT_FALSE(calendar->apply("", {{"url", "file:///tmp/test"}, {"label", "Test"}}).isEmpty());
-  ASSERT_TRUE(calendar->apply("", {{"url", "webcal://example.org/a?token=secret"}, {"label", "Test"}}).isEmpty());
-  ASSERT_EQ(files.save(), ShellConfigFileService::SaveResult::Success);
-  EXPECT_TRUE(read(path).contains("https://example.org/a?token=secret"));
-  const auto key = calendar->accounts().first().toMap()["key"].toString();
-  calendar->remove(key);
-  write(path, read(path).replace("secret", "external"));
-  EXPECT_EQ(files.save(), ShellConfigFileService::SaveResult::Conflict);
-  ASSERT_EQ(calendar->conflicts().size(), 1);
-  EXPECT_FALSE(QJsonDocument::fromVariant(calendar->conflicts()).toJson().contains("token"));
-  calendar->resolve(key, false);
-  EXPECT_FALSE(calendar->dirty());
+  namespace C = HoloNight::Config;
+  QStringList stored, cleared;
+  bool available = false;
+  CalendarEditModel model({[&](const QString& ref, const QString& value) {
+                             EXPECT_TRUE(ref.startsWith("holonight-settings/ics/"));
+                             EXPECT_TRUE(value.startsWith("https://example.org/"));
+                             if (available) stored << ref;
+                             return available;
+                           },
+                           [&](const QString& ref) {
+                             cleared << ref;
+                             return true;
+                           }});
+  EXPECT_FALSE(model.apply("", {{"url", "file:///tmp/test"}, {"label", "Test"}}).isEmpty());
+  ASSERT_TRUE(model.apply("", {{"url", "webcal://example.org/a?token=secret"}, {"label", "Test"}}).isEmpty());
+  auto save = [&] { return model.save(path, {}, {}); };
+  EXPECT_EQ(save().status, C::SaveStatus::StorageFailure);
+  available = true;
+  auto first = save();
+  ASSERT_EQ(first.status, C::SaveStatus::Success);
+  EXPECT_FALSE(read(path).contains("token"));
+  EXPECT_TRUE(read(path).contains("hostname"));
+  const auto key = model.accounts().first().toMap()["key"].toString();
+  auto fields = model.editor(key);
+  EXPECT_FALSE(fields.contains("url"));
+  EXPECT_FALSE(fields.contains("url_keyring_key"));
+  fields["url"] = "";
+  ASSERT_TRUE(model.apply(key, fields).isEmpty());
+  EXPECT_FALSE(model.dirty());
+  fields["url"] = "https://example.org/new";
+  ASSERT_TRUE(model.apply(key, fields).isEmpty());
+  model.read(*first.snapshot, true);
+  EXPECT_FALSE(model.dirty());
+  EXPECT_EQ(stored.size(), 1);
+  ASSERT_TRUE(model.apply(key, fields).isEmpty());
+  ASSERT_EQ(save().status, C::SaveStatus::Success);
+  EXPECT_EQ(cleared, QStringList{stored.first()});
+  model.remove(key);
+  write(path, read(path).replace("example.org", "external.org"));
+  auto conflict = save();
+  EXPECT_EQ(conflict.status, C::SaveStatus::Conflict);
+  auto external = C::readDocument(path.toStdString());
+  ASSERT_TRUE(external);
+  model.read(*external.value, false);
+  ASSERT_EQ(model.conflicts().size(), 1);
+  EXPECT_FALSE(QJsonDocument::fromVariant(model.conflicts()).toJson().contains("token"));
+  model.resolve(key, true);
+  ASSERT_EQ(save().status, C::SaveStatus::Success);
+  EXPECT_EQ(stored, cleared);
 }
 
 TEST(ConfigurationDocuments, CalendarStagesCredentialsOnlyForSaveAndCleansUpOnFailure) {

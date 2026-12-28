@@ -22,7 +22,7 @@ namespace {
 constexpr auto service = "org.holonight.Shell";
 constexpr auto pathName = "/org/holonight/Shell/Calendar1";
 constexpr auto interfaceName = "org.holonight.Shell.Calendar1";
-const QString prefix = "holonight-settings/caldav/";
+
 QString uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 C::KeyPath pathFor(const QString& key) {
   return {"calendar", key.section(':', 0, 0).toStdString(), key.section(':', 1).toStdString()};
@@ -78,8 +78,16 @@ void CalendarEditModel::read(const C::DocumentSnapshot& snapshot, bool discard) 
   if (!parsed) return;
   disk_.clear();
   latest_.clear();
-  for (const auto& acct : parsed.value->calendar.ics_accounts)
-    disk_["ics:" + acct.account_name] = {{"label", acct.label}, {"url", acct.url}};
+  for (const auto& acct : parsed.value->calendar.ics_accounts) {
+    auto& row = disk_["ics:" + acct.account_name];
+    row = {{"label", acct.label}};
+    if (acct.url_keyring_key.isEmpty())
+      row["url"] = acct.url;
+    else {
+      row["hostname"] = acct.hostname;
+      row["url_keyring_key"] = acct.url_keyring_key;
+    }
+  }
   for (const auto& acct : parsed.value->calendar.caldav_accounts) {
     const auto key = "caldav:" + acct.account_name;
     const auto value = snapshot.value({"calendar", "caldav", acct.account_name.toStdString(), "label"});
@@ -151,7 +159,7 @@ QVariantList CalendarEditModel::accounts() const {
     list.append(QVariantMap{{"key", it.key()},
                             {"label", label(it.key(), row)},
                             {"dav", it.key().startsWith("caldav:")},
-                            {"host", row.value("url").toUrl().host()},
+                            {"host", row.value("hostname", row.value("url").toUrl().host())},
                             {"saved", row == original_.value(it.key())},
                             {"names", discovered_.value(it.key())},
                             {"include", row.value("include")},
@@ -163,6 +171,9 @@ QVariantMap CalendarEditModel::editor(const QString& key) const {
   auto row = draft_.value(key);
   row.remove("password_keyring_key");
   row.remove("password");
+  row.remove("replacement");
+  row.remove("url_keyring_key");
+  if (key.startsWith("ics:")) row.remove("url");
   row["label"] = label(key, row);
   row["dav"] = key.startsWith("caldav:");
   row["names"] = discovered_.value(key);
@@ -183,9 +194,18 @@ QString CalendarEditModel::apply(const QString& existing, const QVariantMap& fie
   const auto old = draft_.value(key);
   const auto name = fields.value("label").toString().trimmed();
   auto url = normalizeUrl(fields.value("url").toString(), dav);
-  if (!existing.isEmpty() && fields.value("url") == old.value("url")) url = old.value("url").toString();
-  if (name.isEmpty() || url.isEmpty()) return tr("Enter a name and a valid HTTPS address.");
-  QVariantMap row{{"url", url}, {"label", name == label(key, old) ? old.value("label").toString() : name}};
+  const bool keep = !dav && !existing.isEmpty() && fields.value("url").toString().trimmed().isEmpty();
+  if (dav && !existing.isEmpty() && fields.value("url") == old.value("url")) url = old.value("url").toString();
+  if (name.isEmpty() || (!keep && url.isEmpty())) return tr("Enter a name and a valid HTTPS address.");
+  QVariantMap row = old;
+  row["label"] = name == label(key, old) ? old.value("label").toString() : name;
+  if (dav)
+    row["url"] = url;
+  else if (!keep) {
+    row.remove("url");
+    row["replacement"] = url;
+    row["hostname"] = QUrl(url).host();
+  }
   if (dav) {
     const auto username = fields.value("username").toString().trimmed();
     if (username.isEmpty()) return tr("Enter a username.");
@@ -225,11 +245,14 @@ void CalendarEditModel::cancelProbe() {
 void CalendarEditModel::probe(const QString& key, const QVariantMap& fields) {
   cancelProbe();
   const bool dav = fields.value("dav").toBool();
-  const auto url = normalizeUrl(fields.value("url").toString(), dav);
+  auto url = normalizeUrl(fields.value("url").toString(), dav);
   const auto user = fields.value("username").toString().trimmed();
   const auto old = draft_.value(key);
   auto password = fields.value("password").toString();
-  if (url.isEmpty() || (dav && user.isEmpty())) {
+  const bool saved = !dav && key.startsWith("ics:") && fields.value("url").toString().trimmed().isEmpty();
+  if (saved) url = normalizeUrl(old.value("replacement", old.value("url")).toString(), false);
+  const auto reference = saved && url.isEmpty() ? old.value("url_keyring_key").toString() : QString{};
+  if ((url.isEmpty() && reference.isEmpty()) || (dav && user.isEmpty())) {
     emit tested(tr("Check the HTTPS address and username."), {});
     return;
   }
@@ -253,39 +276,40 @@ void CalendarEditModel::probe(const QString& key, const QVariantMap& fields) {
     else if (result.error().kind == SyncError::Kind::AuthenticationError)
       emit tested(tr("Authentication failed."), {});
     else if (result.error().kind == SyncError::Kind::CredentialError)
-      emit tested(tr("Unlock the keyring or enter a password."), {});
+      emit tested(tr("Unlock the keyring or enter new credentials."), {});
     else
       emit tested(tr("Could not read calendar data. Check the address and connection."), {});
   });
   testing_ = true;
   emit testingChanged();
-  watcher->setFuture(QtConcurrent::run(
-      [dav, url, user, password, ref = old.value("password_keyring_key").toString()]() mutable -> Result {
-        if (!dav) {
-          IcsProvider provider({.account_name = "test", .url = url, .label = {}});
-          auto result = provider.testConnection();
-          if (!result) return std::unexpected(result.error());
-          return QStringList{};
-        }
-        if (password.isEmpty()) {
-          LibsecretCredentialStorage storage;
-          password = storage.lookupPassword(ref).value_or(QString{});
-          if (password.isEmpty()) return std::unexpected(SyncError{SyncError::Kind::CredentialError, {}});
-        }
-        CalDavProvider provider({.account_name = "test",
-                                 .url = url,
-                                 .username = user,
-                                 .password_keyring_key = {},
-                                 .include = {},
-                                 .exclude = {}},
-                                nullptr);
-        auto result = provider.discover(password);
-        if (!result) return std::unexpected(result.error());
-        QStringList names;
-        for (const auto& item : *result)
-          if (!names.contains(item.name)) names << item.name;
-        return names;
-      }));
+  watcher->setFuture(QtConcurrent::run([dav, url, user, password, reference, host = old.value("hostname").toString(),
+                                        ref = old.value("password_keyring_key").toString()]() mutable -> Result {
+    if (!dav) {
+      IcsProvider provider(
+          {.account_name = "test", .url = url, .label = {}, .hostname = host, .url_keyring_key = reference});
+      auto result = provider.testConnection();
+      if (!result) return std::unexpected(result.error());
+      return QStringList{};
+    }
+    if (password.isEmpty()) {
+      LibsecretCredentialStorage storage;
+      password = storage.lookupPassword(ref).value_or(QString{});
+      if (password.isEmpty()) return std::unexpected(SyncError{SyncError::Kind::CredentialError, {}});
+    }
+    CalDavProvider provider({.account_name = "test",
+                             .url = url,
+                             .username = user,
+                             .password_keyring_key = {},
+                             .include = {},
+                             .exclude = {}},
+                            nullptr);
+    auto result = provider.discover(password);
+    if (!result) return std::unexpected(result.error());
+    QStringList names;
+    for (const auto& item : *result)
+      if (!names.contains(item.name)) names << item.name;
+    return names;
+  }));
 }
 
 C::SaveResult CalendarEditModel::save(const QString& path, const C::EditBatch& edits, const C::DocumentSchema& schema) {
@@ -306,20 +330,29 @@ C::SaveResult CalendarEditModel::save(const QString& path, const C::EditBatch& e
     if (row == before) continue;
     const auto table = pathFor(key);
     tables.push_back({table, baseline_.value(key), row.isEmpty()});
-    const auto previous = before.value("password_keyring_key").toString();
-    if (row.contains("password")) {
+    const bool dav = key.startsWith("caldav:");
+    const QString fieldName = dav ? "password_keyring_key" : "url_keyring_key";
+    const QString secret = dav ? "password" : "replacement";
+    const QString prefix = dav ? "holonight-settings/caldav/" : "holonight-settings/ics/";
+    const auto previous = before.value(fieldName).toString();
+    if (row.contains(secret)) {
       auto ref = prefix + uuid();
-      if (!keyring_.store(ref, row.take("password").toString())) {
+      if (!keyring_.store(ref, row.take(secret).toString())) {
         cleanup(staged);
         C::SaveResult failure;
         failure.status = C::SaveStatus::StorageFailure;
         return failure;
       }
       staged << ref;
-      row["password_keyring_key"] = ref;
+      row[fieldName] = ref;
+      if (!dav && before.contains("url")) {
+        auto legacy = table;
+        legacy.push_back("url");
+        batch.push_back({legacy, baseline_[key].at(legacy), std::nullopt});
+      }
     }
     if (previous.startsWith(prefix) && !QUuid(previous.mid(prefix.size())).isNull() &&
-        previous != row.value("password_keyring_key").toString())
+        previous != row.value(fieldName).toString())
       obsolete << previous;
     for (auto field = row.cbegin(); field != row.cend(); ++field) {
       if (before.value(field.key()) == field.value()) continue;
@@ -341,7 +374,10 @@ C::SaveResult CalendarEditModel::save(const QString& path, const C::EditBatch& e
           discovered_[key] = names.value(key);
       emit changed();
       if (result.status == C::SaveStatus::Success) {
-        for (const auto& row : disk_) obsolete.removeAll(row.value("password_keyring_key").toString());
+        for (const auto& row : disk_) {
+          obsolete.removeAll(row.value("password_keyring_key").toString());
+          obsolete.removeAll(row.value("url_keyring_key").toString());
+        }
         obsolete.removeDuplicates();
         cleanup(obsolete);
       }

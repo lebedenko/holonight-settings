@@ -294,7 +294,7 @@ Controls.ScrollView {
                 Field { id: nameField; objectName: "calendarName"; Layout.topMargin: 4; placeholderText: qsTr("Display name") }
                 Field {
                     id: urlField
-                    placeholderText: editor.dav ? qsTr("Server URL") : qsTr("Subscription URL")
+                    placeholderText: editor.dav ? qsTr("Server URL") : editor.key ? qsTr("Leave blank to keep current URL") : qsTr("Subscription URL")
                     onTextEdited: editor.invalidate()
                 }
                 Field { id: username; visible: editor.dav; placeholderText: qsTr("Username"); onTextEdited: editor.invalidate() }

@@ -42,6 +42,8 @@ foreach(qml_file IN LISTS SETTINGS_QML_FILES)
   set_source_files_properties("${qml_file}" PROPERTIES QT_RESOURCE_ALIAS "${qml_alias}")
 endforeach()
 
+set_source_files_properties(qml/ShortcutFormat.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+
 function(add_settings_application target main_source)
   qt_add_executable(${target}
       ${main_source}

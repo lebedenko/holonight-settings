@@ -30,6 +30,27 @@ struct ShortcutTest : testing::Test {
     }
   }
 };
+TEST_F(ShortcutTest, OpenTerminalIsRestorable) {
+  ShortcutEditModel model;
+  model.load();
+  auto terminal = [&]() {
+    for (const auto& item : model.rows())
+      if (item.toMap()["action"] == "app.terminal") return item.toMap();
+    return QVariantMap{};
+  };
+  EXPECT_EQ(terminal()["name"].toString(), "Open Terminal");
+  EXPECT_EQ(terminal()["category"].toString(), "Applications");
+  EXPECT_FALSE(terminal()["removable"].toBool());
+  EXPECT_EQ(terminal()["keys"].toStringList(), QStringList{"Super+Return"});
+  model.setManaged(true);
+  EXPECT_TRUE(model.assign("app.terminal", "Super+Return", "Super+t", false).isEmpty());
+  EXPECT_TRUE(model.assign("app.terminal", "", "Ctrl+t", false).isEmpty());
+  EXPECT_EQ(terminal()["keys"].toStringList(), (QStringList{"Super+t", "Ctrl+t"}));
+  model.remove("app.terminal", "");
+  EXPECT_TRUE(terminal()["keys"].toStringList().isEmpty());
+  model.reset("app.terminal");
+  EXPECT_EQ(terminal()["keys"].toStringList(), QStringList{"Super+Return"});
+}
 TEST_F(ShortcutTest, AlternativesApprovalAndReset) {
   ShortcutEditModel model;
   model.load();

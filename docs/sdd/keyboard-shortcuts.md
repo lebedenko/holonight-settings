@@ -4,6 +4,9 @@ See the [shared M13 design](../../../docs/sdd/keyboard-shortcuts.md).
 The page follows Keyboard and leaves navigation preferences there.
 The coordinator owns the editor beyond the page lifetime. Application
 discovery, native inspection and file watches start on the first visit.
+Applications includes the built-in Open Terminal action. Its editor restores
+defaults even when no terminal is installed. Only user-added applications
+and commands offer removal.
 Search filters the cached action rows. No timer polls the compositor.
 
 The list previews managed defaults and draft assignments even when management

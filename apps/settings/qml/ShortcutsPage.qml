@@ -227,7 +227,7 @@ Item {
                 }
             }
             Controls.Button {
-                text: root.selected.line || root.selected.action?.startsWith("app.") && !["app.files", "app.settings"].includes(root.selected.action) ? qsTr("Remove action") : qsTr("Restore defaults")
+                text: root.selected.removable ? qsTr("Remove action") : qsTr("Restore defaults")
                 onClicked: {
                     root.editor.reset(root.selected.action);
                     edit.close();

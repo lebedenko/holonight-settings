@@ -45,6 +45,7 @@ QString title(QString id) {
                                              {"shell.sidebar", QObject::tr("Open sidebar")},
                                              {"app.files", QObject::tr("Files")},
                                              {"app.settings", QObject::tr("Settings")},
+                                             {"app.terminal", QObject::tr("Open Terminal")},
                                              {"window.close", QObject::tr("Close window")},
                                              {"window.minimize", QObject::tr("Minimize window")},
                                              {"window.maximize", QObject::tr("Maximize window")},
@@ -318,6 +319,7 @@ QVariantList ShortcutEditModel::rows() const {
                             {"keys", combos},
                             {"line", line},
                             {"issue", issues.join(" · ")},
+                            {"removable", draft_.commands.contains(key) || draft_.applications.contains(key)},
                             {"overridden", draft_.bindings.contains(key)}});
   }
   return rows;
@@ -362,7 +364,8 @@ QString ShortcutEditModel::assign(QString id, QString previous, QString text, bo
   for (const auto& [other, items] : draft_.bindings)
     if (q(other) != id && std::ranges::find(items, *result.value) != items.end()) owner = q(other);
   auto native = native_.value(combo);
-  const bool recognized = session_ == "labwc" || session_ == "desktop" || source_ == ":bundled:";
+  const bool recognized = session_ == "labwc" || session_ == "desktop" || source_ == ":bundled:" ||
+                          (session_ == "hyprland" && combo == "Super+Return" && native == "app.terminal");
   if (!approve && (!owner.isEmpty() || (!native.isEmpty() && (!recognized || native != id)))) {
     auto conflict = owner.isEmpty() ? title(native) : title(owner);
     if (owner.isEmpty() && session_ == "hyprland" && !recognized && conflict == native)

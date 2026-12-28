@@ -156,7 +156,8 @@ void verifyCalendar(QQuickWindow* window) {
   QFile file(qEnvironmentVariable("XDG_CONFIG_HOME") + "/holonight/config.toml");
   require(file.open(QIODevice::Append), "Calendar fixture");
   file.write(
-      "[calendar.ics.holidays]\nlabel='Public holidays'\nurl='https://example.org/private'\n"
+      "[calendar.ics.holidays]\nlabel='Public "
+      "holidays'\nhostname='example.org'\nurl_keyring_key='holonight-settings/ics/missing-fixture'\n"
       "[calendar.caldav.work]\nurl='https://dav.example.org'\nusername='fixture'\ninclude=['Team']\n");
   file.close();
   require(QTest::qWaitFor([&] { return model->property("accounts").toList().size() == 2; }), "Calendar live reload");
@@ -195,6 +196,18 @@ void verifyCalendar(QQuickWindow* window) {
   require(file.readAll().contains("default=#12abcd"), "Missing stored color");
   file.close();
   auto* dialog = named(window, "calendarEditor");
+  require(QMetaObject::invokeMethod(dialog, "begin", Q_ARG(QString, "ics:holidays"), Q_ARG(bool, false)),
+          "Subscription editor");
+  auto* address = named(window, "calendarAddress");
+  require(address->property("text").toString().isEmpty(), "Saved URL exposed");
+  require(address->property("placeholderText").toString().contains("Leave blank"), "No replacement hint");
+  invoke(dialog, "test");
+  require(model->property("testing").toBool(), "Retest must run asynchronously");
+  require(QTest::qWaitFor([&] { return !model->property("testing").toBool(); }), "Subscription probe stalled");
+  require(dialog->property("message").toString().contains("keyring"), "Missing keyring guidance");
+  require(address->property("text").toString().isEmpty(), "Retest exposed the URL");
+  invoke(dialog, "close");
+  require(QTest::qWaitFor([&] { return !dialog->property("visible").toBool(); }), "Close subscription editor");
   require(QMetaObject::invokeMethod(dialog, "begin", Q_ARG(QString, "caldav:work"), Q_ARG(bool, true)),
           "Calendar editor");
   capture("editor");

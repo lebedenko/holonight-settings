@@ -67,14 +67,15 @@ void CalendarEditModel::refresh() {
     auto previous = statuses_;
     statuses_ = reply.isError() ? QVariantMap{} : QJsonDocument::fromJson(reply.value().toUtf8()).toVariant().toMap();
     emit statusChanged();
+    bool metadataChanged = false;
     for (const auto& key : draft_.keys()) {
       auto items = statuses_.value(key).toMap().value("collections");
       if (items != previous.value(key).toMap().value("collections")) {
         if (!items.toList().isEmpty() && draft_.value(key) == original_.value(key)) discovered_.remove(key);
-        emit changed();
-        break;
+        metadataChanged = true;
       }
     }
+    if (metadataChanged) emit changed();
   });
 }
 void CalendarEditModel::sync(const QString& key) {
@@ -275,7 +276,9 @@ QString CalendarEditModel::apply(const QString& existing, const QVariantMap& fie
     const auto include = fields.value("include").toStringList();
     const auto exclude = fields.value("exclude").toStringList();
     if (!names.isEmpty() &&
-        !std::ranges::any_of(names, [&](const auto& n) { return include.contains(n) && !exclude.contains(n); }))
+        ((existing.isEmpty() && include.isEmpty()) || !std::ranges::any_of(names, [&](const auto& n) {
+           return (include.isEmpty() || include.contains(n)) && !exclude.contains(n);
+         })))
       return tr("Select at least one calendar.");
     row["include"] = include;
     row["exclude"] = exclude;

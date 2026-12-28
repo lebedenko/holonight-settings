@@ -356,9 +356,13 @@ Controls.ScrollView {
             return text.split("\n").filter(line => line.length > 0)
         }
         function fields(): var {
+            const include = lines(includes.text)
+            const exclude = lines(excludes.text)
+            const selectionChanged = (!key && names.length > 0) || names.some(n => selected.includes(n) !==
+                ((!include.length || include.includes(n)) && !exclude.includes(n)))
             return {dav, label: nameField.text, url: urlField.text, username: username.text, password: password.text,
-                    names, include: names.length ? selected : lines(includes.text),
-                    exclude: names.length ? lines(excludes.text).filter(n => !selected.includes(n)) : lines(excludes.text)}
+                    names, include: selectionChanged ? selected : include,
+                    exclude: selectionChanged ? exclude.filter(n => !selected.includes(n)) : exclude}
         }
         function test() {
             message = ""
@@ -400,6 +404,7 @@ Controls.ScrollView {
                 Field { id: nameField; objectName: "calendarName"; Layout.topMargin: 4; placeholderText: qsTr("Display name") }
                 Field {
                     id: urlField
+                    objectName: "calendarAddress"
                     placeholderText: editor.dav ? qsTr("Server URL") : editor.key ? qsTr("Leave blank to keep current URL") : qsTr("Subscription URL")
                     onTextEdited: editor.invalidate()
                 }

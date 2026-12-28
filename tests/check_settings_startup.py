@@ -77,6 +77,13 @@ esac
     command = ['dbus-run-session', '--', 'sh', '-c',
                'echo $$ > "$1"; shift; PATH="$1"; export PATH; shift; exec "$@"',
                'settings-check', str(pid_file), str(root / 'empty-path'), *command]
+    if args.calendar:
+        # The missing-keyring probe must never activate an installed Secret Service.
+        bus = root / 'calendar-bus.conf'
+        bus.write_text(f"""<busconfig><type>session</type><listen>unix:tmpdir={root}</listen>
+<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>
+<allow own="*"/></policy></busconfig>""")
+        command.insert(1, f'--config-file={bus}')
     with (root / 'output.log').open('w+') as log:
         process = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         try:
@@ -116,6 +123,10 @@ esac
         assert str(args.forbid_qml_root.resolve()) not in trace, 'Installed binary used build QML discovery'
 
     diagnostics = re.sub(r'MAPS_BEGIN\n.*?MAPS_END\n', '', trace, flags=re.S).splitlines()
+    if args.calendar:
+        diagnostics = [line for line in diagnostics if line not in (
+            'holonight.calendar.credentials: Keyring lookup failed',
+            'holonight.calendar.credentials: Secret Service unavailable: The name org.freedesktop.secrets was not provided by any .service files')]
     allowed_audio = 'holonight.audio.backend: PulseAudioBackend: pa_context_connect failed: Connection refused'
     errors = [line for line in diagnostics if line and not re.fullmatch(r'SHORTCUT_SEARCH_US [0-9]+', line) and not line.startswith(('qt.qml.import:', 'PAGE ', 'ORIGIN '))
               and line not in (allowed_audio, 'This plugin does not support raise()', 'ACCEPTANCE_OK',

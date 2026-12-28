@@ -226,7 +226,7 @@ HnApplicationWindow {
                     id: previewFrame
                     objectName: "settingsPreviewFrame"
                     visible: root.currentPage !== "bluetooth" && root.currentPage !== "displays"
-                             && root.currentPage !== "calendar"
+                             && root.currentPage !== "calendar" && root.currentPage !== "notifications"
 
                     surfaceRole: HnSurfaceRole.Panel
                     chamferedCornersOverride: HnCornerMask.TopLeft | HnCornerMask.BottomLeft
@@ -246,7 +246,8 @@ HnApplicationWindow {
 
             FooterBar {
                 objectName: "settingsFooter"
-                visible: (root.currentPage !== "bluetooth" && root.currentPage !== "displays") || root.saveCoordinator.isDirty
+                visible: (root.currentPage !== "bluetooth" && root.currentPage !== "displays"
+                          && root.currentPage !== "notifications") || root.saveCoordinator.isDirty
                          || root.saveCoordinator.isBusy || root.saveCoordinator.conflicts.length > 0
                 saveCoordinator: root.saveCoordinator
                 shellStatus: root.shellStatus

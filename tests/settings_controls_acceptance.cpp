@@ -5,7 +5,9 @@
 #include "ShortcutEditModel.h"
 
 #include <QAccessible>
+#include <QDBusConnection>
 #include <QDir>
+#include <QJsonDocument>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJSValue>
@@ -138,6 +140,77 @@ void shortcutLabel(QObject* root, const char* name, const QString& text, const Q
     }
   }
   throw std::runtime_error(name);
+}
+
+class NotificationFixture : public QObject {
+  Q_OBJECT
+  Q_CLASSINFO("D-Bus Interface", "org.holonight.Shell.NotificationSettings1")
+
+ public:
+  QVariantMap rule;
+  bool reject = false;
+
+ public Q_SLOTS:
+  QString Snapshot() const {
+    const QVariantMap data{{"daemonConflict", !rule.isEmpty()},
+                           {"daemonConflictOwner", "fixture-daemon"},
+                           {"rules", rule.isEmpty() ? QVariantList{} : QVariantList{rule}}};
+    return QString::fromUtf8(QJsonDocument::fromVariant(data).toJson());
+  }
+  bool SetEnabled(const QString& app, bool enabled) {
+    if (reject || app != "mail-id") return false;
+    rule["enabled"] = enabled;
+    emit Changed();
+    return true;
+  }
+  bool SetUrgencyFilter(const QString& app, int filter) {
+    if (app != "mail-id") return false;
+    rule["urgencyFilter"] = filter;
+    emit Changed();
+    return true;
+  }
+
+ Q_SIGNALS:
+  void Changed();
+};
+
+void verifyNotifications(QQuickWindow* window) {
+  auto bus = QDBusConnection::sessionBus();
+  NotificationFixture shell;
+  constexpr auto service = "org.holonight.Shell";
+  require(bus.registerObject("/org/holonight/Shell/NotificationSettings1", &shell,
+                             QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals), "Export rules");
+  auto* error = named(window, "notificationError");
+  auto* empty = named(window, "notificationEmptyState");
+  auto* conflict = named(window, "notificationConflict");
+  require(QTest::qWaitFor([&] { return error->property("visible").toBool(); }), "Shell unavailable");
+  require(!named(window, "settingsPreviewFrame")->property("visible").toBool() &&
+              !named(window, "settingsFooter")->property("visible").toBool(), "Immediate page layout");
+  require(bus.registerService(service), "Start Shell");
+  require(QTest::qWaitFor([&] { return empty->property("visible").toBool(); }), "No apps");
+  shell.rule = {{"appName", "mail-id"}, {"displayName", "Mail"}, {"displayIcon", "mail-client"},
+                {"enabled", true}, {"urgencyFilter", 0}};
+  emit shell.Changed();
+  require(QTest::qWaitFor([&] { return conflict->property("visible").toBool(); }), "Missing diagnostic");
+  require(conflict->property("rawText").toString().contains("fixture-daemon"), "Missing daemon name");
+  auto* toggle = named(window, "notificationRuleEnabled");
+  auto* combo = named(window, "notificationUrgencyCombo");
+  for (int filter : {1, 2, 3, 0}) {
+    require(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, filter)), "Select urgency");
+    require(QTest::qWaitFor([&] { return combo->property("currentIndex").toInt() == filter; }), "Urgency refresh");
+  }
+  invoke(toggle, "click");
+  require(QTest::qWaitFor([&] { return !combo->property("enabled").toBool(); }), "Disable urgency");
+  shell.reject = true;
+  invoke(toggle, "click");
+  require(QTest::qWaitFor([&] { return error->property("visible").toBool() && !toggle->property("checked").toBool(); }),
+          "Rejected change should restore switch");
+  require(bus.unregisterService(service), "Stop Shell");
+  require(QTest::qWaitFor([&] { return !conflict->property("visible").toBool(); }), "Stale diagnostic");
+  shell.rule.clear();
+  require(bus.registerService(service), "Restart Shell");
+  require(QTest::qWaitFor([&] { return empty->property("visible").toBool(); }), "Reconnect");
+  require(bus.unregisterService(service), "Release Shell");
 }
 
 void verifyCalendar(QQuickWindow* window) {
@@ -498,6 +571,9 @@ void verify(QQuickWindow* window) {
   QTest::keyClick(window, Qt::Key_Escape);
   require(nav_list->property("count").toInt() == pages.size(), "Escape did not restore navigation");
 
+  page("notifications");
+  verifyNotifications(window);
+
   page("trash");
   auto* retention = named(window, "trashRetentionEnabled");
   auto* days = named(window, "trashRetentionDays");
@@ -506,7 +582,11 @@ void verify(QQuickWindow* window) {
   set(days, "value", 14);
   invoke(days, "valueModified");
   require(coordinator->property("isDirty").toBool(), "Trash edits did not enable Save");
+  page("notifications");
+  require(footer->property("visible").toBool(), "Pending edits need Save");
   click(window, named(window, "saveButton"));
+  page("trash");
+  retention = named(window, "trashRetentionEnabled");
   const auto policy = holonightd::trash::readPolicy(holonightd::trash::policyPath());
   require(policy && policy->enabled && policy->retention_days == 14, "Trash Save did not write the policy");
   click(window, retention);
@@ -1090,3 +1170,5 @@ int main(int argc, char* argv[]) {
   }
   return 0;
 }
+
+#include "settings_controls_acceptance.moc"

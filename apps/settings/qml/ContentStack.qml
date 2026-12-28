@@ -37,6 +37,8 @@ Item {
             return Qt.resolvedUrl("ShortcutsPage.qml");
         case "bar":
             return Qt.resolvedUrl("BarPage.qml");
+        case "notifications":
+            return Qt.resolvedUrl("NotificationsPage.qml");
         case "calendar":
             return Qt.resolvedUrl("CalendarPage.qml");
         case "weather":

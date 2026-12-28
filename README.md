@@ -8,6 +8,14 @@ Each other application retains its own configuration and settings UI.
 
 See [Shortcuts](docs/sdd/keyboard-shortcuts.md) for profile editing and recording.
 
+## Notifications
+
+Open **Notifications** in Settings or use the gear on the sidebar’s Notifications tab.
+Applications appear as Shell receives their notifications. Use the switch to enable
+an application and choose which urgency levels to block. Critical notifications
+always pass through. Changes apply immediately. If another daemon owns notifications,
+the page identifies it. Settings reconnects when Shell restarts.
+
 ## Build
 
 Qt >=6.11 (Core, Gui, Quick, QML, D-Bus), CMake 3.25+, Ninja, libxkbcommon, xkbregistry, libpulse, libsecret and toml++ are required.

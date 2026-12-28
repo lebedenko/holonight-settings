@@ -15,6 +15,7 @@ set(SETTINGS_QML_FILES
     qml/ShortcutFormat.js
     qml/BarPage.qml
     qml/CalendarPage.qml
+    qml/NotificationsPage.qml
     qml/WeatherPage.qml
     qml/IntegrationsPage.qml
     qml/BluetoothPage.qml
@@ -75,6 +76,8 @@ function(add_settings_application target main_source)
           src/AppearanceEditModel.cpp
           src/CalendarEditModel.cpp
           src/CalendarEditModel.h
+          src/NotificationSettingsClient.h
+          src/NotificationSettingsClient.cpp
           src/WeatherLocationSearch.h
           src/WeatherLocationSearch.cpp
           src/ShellSettingsEditModel.h

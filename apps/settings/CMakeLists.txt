@@ -16,6 +16,7 @@ set(SETTINGS_QML_FILES
     qml/ShortcutDialogs.qml
     qml/ShortcutKeys.qml
     qml/ShortcutList.qml
+    qml/ShortcutMenu.qml
     qml/ShortcutRecording.qml
     qml/ShortcutSheet.qml
     qml/ShortcutsPage.qml

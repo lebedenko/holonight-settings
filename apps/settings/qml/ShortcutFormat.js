@@ -17,3 +17,14 @@ function format(combinations, spoken) {
     return combinations.map(combo => combo.split("+").map(keyName).join(spoken ? qsTr(" plus ") : "+"))
                        .join(spoken ? qsTr(" or ") : " / ");
 }
+
+function gridCombination(combo) {
+    const parts = combo.split("+");
+    const key = parts.pop();
+    const modifiers = parts.sort().join("+");
+    if (modifiers === "Alt+Ctrl+Shift+Super")
+        return "Hyper+" + key;
+    if (modifiers === "Alt+Ctrl+Shift")
+        return "Meh+" + key;
+    return combo;
+}

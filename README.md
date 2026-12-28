@@ -12,6 +12,11 @@ to edit a combination, double-click an action or use Enter. The row menu
 actions. **Add shortcut** opens application and command choices. Changes stay
 in the draft until Save. On HoloNight Desktop and labwc, saving with management
 on replaces personal keybindings. Turn it off and save to restore them.
+
+The list shortens **Ctrl + Alt + Shift** to **Meh** and **Super + Ctrl + Alt + Shift**
+to **Hyper**. Hover over either keycap to see the modifiers. Search accepts both
+forms, such as `Meh+G` and `Ctrl+Alt+Shift+G`. The editor shows the full combination.
+
 See [Shortcuts](docs/sdd/keyboard-shortcuts.md) for recording and conflict handling.
 
 ## Build

@@ -31,6 +31,10 @@ The list, alternative editor and recorder use HnKeyHint with literal text
 and HnKeySequenceLabel for empty values.
 Canonical XKB strings stay intact for editing, validation and dispatch. Display
 capitalizes letters and expands common names such as Page_Up to Page Up.
+Only the list abbreviates Ctrl + Alt + Shift as Meh and Super + Ctrl + Alt + Shift
+as Hyper. Hover reveals the full modifiers even with management off. Search
+accepts Meh+G and Hyper+T as well as their full forms. Accessible descriptions
+and the editor always retain the individual modifiers.
 Unknown names stay intact. Alternatives have separate groups and accessible names
 use “plus” and “or”. Search matches both canonical and displayed combinations.
 

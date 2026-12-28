@@ -97,6 +97,12 @@ Controls.ScrollView {
                         Accessible.name: qsTr("Show calendars for %1").arg(card.modelData.label)
                         onClicked: root.expanded = card.open ? "" : card.key
                     }
+                    ColorButton {
+                        visible: !card.modelData.dav
+                        account: card.key
+                        info: card.modelData.collections[0]
+                        label: card.modelData.label
+                    }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 4
@@ -154,32 +160,132 @@ Controls.ScrollView {
                     }
                 }
                 Repeater {
-                    model: card.open ? card.modelData.names : []
-                    delegate: Controls.CheckBox {
-                        required property string modelData
-                        text: modelData
-                        checked: card.modelData.include.includes(modelData)
-                        onToggled: {
-                            const fields = root.calendar.editor(card.key)
-                            fields.include = checked ? fields.include.concat([modelData]) : fields.include.filter(n => n !== modelData)
-                            if (checked)
-                                fields.exclude = fields.exclude.filter(n => n !== modelData)
-                            if (fields.include.length === 0) {
-                                checked = true
-                                editor.begin(card.key, true)
-                            } else {
-                                root.calendar.apply(card.key, fields)
+                    model: card.open ? card.modelData.collections : []
+                    delegate: RowLayout {
+                        id: collection
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Controls.CheckBox {
+                            id: selectedBox
+                            Accessible.name: collection.modelData.name
+                            checked: (!card.modelData.include.length || card.modelData.include.includes(collection.modelData.name))
+                                     && !card.modelData.exclude.includes(collection.modelData.name)
+                            onToggled: {
+                                const fields = root.calendar.editor(card.key)
+                                const name = collection.modelData.name
+                                const current = fields.names.filter(n => (!fields.include.length || fields.include.includes(n))
+                                                                     && !fields.exclude.includes(n))
+                                fields.include = checked ? current.concat([name]) : current.filter(n => n !== name)
+                                if (checked)
+                                    fields.exclude = fields.exclude.filter(n => n !== name)
+                                if (!fields.include.length) {
+                                    checked = true
+                                    editor.begin(card.key, true)
+                                } else {
+                                    root.calendar.apply(card.key, fields)
+                                }
                             }
+                        }
+                        ColorButton {
+                            account: card.key
+                            info: collection.modelData
+                            label: collection.modelData.name
+                        }
+                        HnLabel {
+                            rawText: collection.modelData.name
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
                         }
                     }
                 }
                 Controls.Button {
-                    visible: card.open && card.modelData.names.length === 0
+                    visible: card.open && card.modelData.collections.length === 0
                     text: qsTr("Discover calendars")
                     onClicked: {
                         editor.begin(card.key, true)
                         editor.test()
                     }
+                }
+            }
+        }
+    }
+
+    component ColorButton: Controls.ToolButton {
+        id: swatch
+        required property string account
+        required property var info
+        required property string label
+        objectName: "calendarColor-" + account + "-" + (info?.id ?? "")
+        Accessible.name: qsTr("Calendar color for %1").arg(label)
+        onClicked: {
+            chooser.account = account
+            chooser.info = info
+            custom.text = info.custom ? info.color : ""
+            chooser.open()
+            picker.forceActiveFocus()
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            width: 16
+            height: width
+            radius: width / 2
+            color: swatch.info ? root.calendar.indicatorColor(swatch.info.color, HoloniightPalette.surfaceElevated.toString()) : "transparent"
+        }
+    }
+
+    Controls.Dialog {
+        id: chooser
+        objectName: "calendarColorDialog"
+        parent: Controls.Overlay.overlay
+        anchors.centerIn: parent
+        palette: root.palette
+        modal: true
+        title: qsTr("Calendar color")
+        property string account
+        property var info
+        width: Math.min(440, parent.width - 40)
+        contentItem: ColumnLayout {
+            spacing: 12
+            HnColorPicker {
+                id: picker
+                objectName: "calendarPresets"
+                Layout.fillWidth: true
+                autoUpdateSelectedColor: false
+                selectedColor: custom.acceptableInput ? custom.text : "transparent"
+                onColorSelected: color => custom.text = color.toString()
+            }
+            RowLayout {
+                Controls.TextField {
+                    id: custom
+                    objectName: "calendarHexColor"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Automatic")
+                    Accessible.name: qsTr("Custom color in #RRGGBB format")
+                    validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
+                }
+                Rectangle {
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    radius: width / 2
+                    border.color: HoloniightPalette.borderPassive
+                    color: custom.acceptableInput ? custom.text : (chooser.info?.automatic ?? "transparent")
+                }
+            }
+            Controls.Button {
+                text: qsTr("Reset to automatic")
+                onClicked: custom.clear()
+            }
+        }
+        footer: Controls.DialogButtonBox {
+            Controls.Button { text: qsTr("Cancel"); onClicked: chooser.close() }
+            Controls.Button {
+                text: qsTr("Done")
+                highlighted: true
+                objectName: "applyCalendarColor"
+                enabled: !custom.text.length || custom.acceptableInput
+                onClicked: {
+                    root.calendar.setColor(chooser.account, chooser.info.id, custom.text)
+                    chooser.close()
                 }
             }
         }
@@ -233,7 +339,7 @@ Controls.ScrollView {
             includes.text = (data.include || []).join("\n")
             excludes.text = (data.exclude || []).join("\n")
             names = data.names || []
-            selected = data.include || []
+            selected = names.filter(n => (!data.include.length || data.include.includes(n)) && !data.exclude.includes(n))
             advanced.checked = false
             verified = account !== ""
             message = ""

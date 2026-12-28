@@ -719,3 +719,38 @@ TEST(ConfigurationDocuments, CalendarStagesCredentialsOnlyForSaveAndCleansUpOnFa
   ASSERT_EQ(model.save(path, {}, {}).status, C::SaveStatus::Success);
   EXPECT_EQ(stored, cleared);
 }
+
+TEST(ConfigurationDocuments, CalendarColorDiscardResetAndLegacyReplacement) {
+  namespace C = HoloNight::Config;
+  QTemporaryDir dir;
+  auto path = dir.filePath("config.toml");
+  write(path, "[calendar.ics.feed]\nurl='https://example.org/legacy'\n");
+  int stores = 0;
+  CalendarEditModel model({[&](const QString&, const QString&) {
+                             ++stores;
+                             return true;
+                           },
+                           [](const QString&) { return true; }});
+  auto original = C::readDocument(path.toStdString());
+  ASSERT_TRUE(original);
+  model.read(*original.value, true);
+  const QString key = "ics:feed";
+  EXPECT_FALSE(model.editor(key).contains("url"));
+  model.setColor(key, "default", "red");
+  EXPECT_FALSE(model.dirty());
+  model.setColor(key, "default", "#123456");
+  EXPECT_TRUE(model.dirty());
+  model.read(*original.value, true);
+  EXPECT_FALSE(model.dirty());
+  model.setColor(key, "default", "#123456");
+  ASSERT_EQ(model.save(path, {}, {}).status, C::SaveStatus::Success);
+  EXPECT_TRUE(read(path).contains("default=#123456"));
+  model.setColor(key, "default", {});
+  ASSERT_EQ(model.save(path, {}, {}).status, C::SaveStatus::Success);
+  EXPECT_FALSE(read(path).contains("colors"));
+  EXPECT_EQ(stores, 0);
+  ASSERT_TRUE(model.apply(key, {{"label", "New"}, {"url", "https://example.org/replacement"}}).isEmpty());
+  ASSERT_EQ(model.save(path, {}, {}).status, C::SaveStatus::Success);
+  EXPECT_EQ(stores, 1);
+  EXPECT_FALSE(read(path).contains("https://"));
+}

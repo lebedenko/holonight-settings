@@ -30,6 +30,8 @@ class CalendarEditModel : public QObject {
   void resolve(const QString& key, bool keep);
   HoloNight::Config::SaveResult save(const QString& path, const HoloNight::Config::EditBatch& edits,
                                      const HoloNight::Config::DocumentSchema& schema);
+  Q_INVOKABLE void setColor(const QString& key, const QString& id, const QString& color);
+  Q_INVOKABLE QString indicatorColor(const QString& value, const QString& background) const;
   Q_INVOKABLE QVariantMap editor(const QString& key) const;
   Q_INVOKABLE QString apply(const QString& key, const QVariantMap& fields);
   Q_INVOKABLE void remove(const QString& key);
@@ -51,7 +53,9 @@ class CalendarEditModel : public QObject {
   Accounts original_, draft_, disk_;
   QMap<QString, HoloNight::Config::TableFields> baseline_, latest_;
   QVariantMap statuses_;
-  QMap<QString, QStringList> discovered_;
+  QMap<QString, QVariantList> discovered_;
+  QVariantList collections(const QString& key) const;
+  QVariantList probe_collections_;
   bool testing_{false};
   int probe_id_{0};
   int refresh_id_{0};

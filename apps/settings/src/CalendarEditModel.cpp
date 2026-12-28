@@ -8,6 +8,7 @@
 #include <QDBusServiceWatcher>
 #include <QFutureWatcher>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QUrl>
 #include <QUuid>
 #include <QtConcurrent/QtConcurrentRun>
@@ -63,8 +64,17 @@ void CalendarEditModel::refresh() {
     watcher->deleteLater();
     if (id != refresh_id_) return;
     QDBusPendingReply<QString> reply = *watcher;
+    auto previous = statuses_;
     statuses_ = reply.isError() ? QVariantMap{} : QJsonDocument::fromJson(reply.value().toUtf8()).toVariant().toMap();
     emit statusChanged();
+    for (const auto& key : draft_.keys()) {
+      auto items = statuses_.value(key).toMap().value("collections");
+      if (items != previous.value(key).toMap().value("collections")) {
+        if (!items.toList().isEmpty() && draft_.value(key) == original_.value(key)) discovered_.remove(key);
+        emit changed();
+        break;
+      }
+    }
   });
 }
 void CalendarEditModel::sync(const QString& key) {
@@ -80,7 +90,7 @@ void CalendarEditModel::read(const C::DocumentSnapshot& snapshot, bool discard) 
   latest_.clear();
   for (const auto& acct : parsed.value->calendar.ics_accounts) {
     auto& row = disk_["ics:" + acct.account_name];
-    row = {{"label", acct.label}};
+    row = {{"label", acct.label}, {"colors", acct.colors}};
     if (acct.url_keyring_key.isEmpty())
       row["url"] = acct.url;
     else {
@@ -95,6 +105,7 @@ void CalendarEditModel::read(const C::DocumentSnapshot& snapshot, bool discard) 
                   {"url", acct.url},
                   {"username", acct.username},
                   {"password_keyring_key", acct.password_keyring_key},
+                  {"colors", acct.colors},
                   {"include", acct.include},
                   {"exclude", acct.exclude}};
   }
@@ -152,6 +163,43 @@ QVariantList CalendarEditModel::conflicts() const {
   }
   return rows;
 }
+QString CalendarEditModel::indicatorColor(const QString& value, const QString& background) const {
+  return CalendarColors::contrast(value, background);
+}
+
+void CalendarEditModel::setColor(const QString& key, const QString& id, const QString& color) {
+  static const QRegularExpression hex("^#[0-9a-fA-F]{6}$");
+  if (!draft_.contains(key) || (!color.isEmpty() && !hex.match(color).hasMatch())) return;
+  if (!std::ranges::any_of(collections(key), [&](const QVariant& c) { return c.toMap().value("id") == id; })) return;
+  auto& row = draft_[key];
+  auto colors = row.value("colors").toStringList();
+  colors.removeIf([&](const QString& value) { return value.startsWith(id + "="); });
+  if (!color.isEmpty()) colors.append(id + "=" + color.toLower());
+  row["colors"] = colors;
+  emit changed();
+}
+
+QVariantList CalendarEditModel::collections(const QString& key) const {
+  const auto row = draft_.value(key);
+  auto items = discovered_.value(key);
+  if (items.isEmpty() && row.value("url") == original_.value(key).value("url") &&
+      row.value("username") == original_.value(key).value("username") && !row.contains("replacement"))
+    items = statuses_.value(key).toMap().value("collections").toList();
+  if (key.startsWith("ics:") && items.isEmpty()) items.append(QVariantMap{{"id", "default"}});
+  QVariantList result;
+  for (const auto& item : items) {
+    auto data = item.toMap();
+    const auto id = data.value("id").toString();
+    const auto remote = data.value("remote").toString();
+    const auto colors = row.value("colors").toStringList();
+    data["automatic"] = CalendarColors::resolve(key, id, remote, {});
+    data["color"] = CalendarColors::resolve(key, id, remote, colors);
+    data["custom"] = std::ranges::any_of(colors, [&](const auto& value) { return value.startsWith(id + "="); });
+    result.append(data);
+  }
+  return result;
+}
+
 QVariantList CalendarEditModel::accounts() const {
   QVariantList list;
   for (auto it = draft_.cbegin(); it != draft_.cend(); ++it) {
@@ -161,7 +209,7 @@ QVariantList CalendarEditModel::accounts() const {
                             {"dav", it.key().startsWith("caldav:")},
                             {"host", row.value("hostname", row.value("url").toUrl().host())},
                             {"saved", row == original_.value(it.key())},
-                            {"names", discovered_.value(it.key())},
+                            {"collections", collections(it.key())},
                             {"include", row.value("include")},
                             {"exclude", row.value("exclude")}});
   }
@@ -176,7 +224,11 @@ QVariantMap CalendarEditModel::editor(const QString& key) const {
   if (key.startsWith("ics:")) row.remove("url");
   row["label"] = label(key, row);
   row["dav"] = key.startsWith("caldav:");
-  row["names"] = discovered_.value(key);
+  QStringList names;
+  if (key.startsWith("caldav:"))
+    for (const auto& item : collections(key)) names << item.toMap().value("name").toString();
+  names.removeDuplicates();
+  row["names"] = names;
   return row;
 }
 QString CalendarEditModel::normalizeUrl(QString url, bool dav) {
@@ -227,7 +279,10 @@ QString CalendarEditModel::apply(const QString& existing, const QVariantMap& fie
       return tr("Select at least one calendar.");
     row["include"] = include;
     row["exclude"] = exclude;
-    discovered_[key] = names;
+    if (!probe_collections_.isEmpty())
+      discovered_[key] = probe_collections_;
+    else if (names.isEmpty())
+      discovered_.remove(key);
   }
   draft_[key] = row;
   emit changed();
@@ -238,6 +293,7 @@ void CalendarEditModel::remove(const QString& key) {
   emit changed();
 }
 void CalendarEditModel::cancelProbe() {
+  probe_collections_.clear();
   ++probe_id_;
   testing_ = false;
   emit testingChanged();
@@ -263,7 +319,7 @@ void CalendarEditModel::probe(const QString& key, const QVariantMap& fields) {
     }
     password = old.value("password").toString();
   }
-  using Result = std::expected<QStringList, SyncError>;
+  using Result = std::expected<QVariantList, SyncError>;
   auto* watcher = new QFutureWatcher<Result>(this);
   connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, id = probe_id_] {
     watcher->deleteLater();
@@ -271,9 +327,13 @@ void CalendarEditModel::probe(const QString& key, const QVariantMap& fields) {
     testing_ = false;
     emit testingChanged();
     const auto result = watcher->result();
-    if (result)
-      emit tested({}, *result);
-    else if (result.error().kind == SyncError::Kind::AuthenticationError)
+    if (result) {
+      probe_collections_ = *result;
+      QStringList names;
+      for (const auto& item : *result) names << item.toMap().value("name").toString();
+      names.removeDuplicates();
+      emit tested({}, names);
+    } else if (result.error().kind == SyncError::Kind::AuthenticationError)
       emit tested(tr("Authentication failed."), {});
     else if (result.error().kind == SyncError::Kind::CredentialError)
       emit tested(tr("Unlock the keyring or enter new credentials."), {});
@@ -289,7 +349,7 @@ void CalendarEditModel::probe(const QString& key, const QVariantMap& fields) {
           {.account_name = "test", .url = url, .label = {}, .hostname = host, .url_keyring_key = reference});
       auto result = provider.testConnection();
       if (!result) return std::unexpected(result.error());
-      return QStringList{};
+      return QVariantList{};
     }
     if (password.isEmpty()) {
       LibsecretCredentialStorage storage;
@@ -305,10 +365,10 @@ void CalendarEditModel::probe(const QString& key, const QVariantMap& fields) {
                             nullptr);
     auto result = provider.discover(password);
     if (!result) return std::unexpected(result.error());
-    QStringList names;
+    QVariantList items;
     for (const auto& item : *result)
-      if (!names.contains(item.name)) names << item.name;
-    return names;
+      items.append(QVariantMap{{"name", item.name}, {"id", item.id}, {"remote", item.remote_color}});
+    return items;
   }));
 }
 
@@ -360,7 +420,9 @@ C::SaveResult CalendarEditModel::save(const QString& path, const C::EditBatch& e
       pathKey.push_back(field.key().toStdString());
       const auto& base = baseline_[key];
       batch.push_back({pathKey, base.contains(pathKey) ? std::optional<C::Value>(base.at(pathKey)) : std::nullopt,
-                       encode(field.value())});
+                       field.key() == "colors" && field.value().toStringList().isEmpty()
+                           ? std::nullopt
+                           : std::optional<C::Value>{encode(field.value())}});
     }
   }
   auto result = C::saveNamedTables(path.toStdString(), tables, batch, schema);

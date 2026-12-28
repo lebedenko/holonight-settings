@@ -45,6 +45,10 @@ Choose at least one discovered calendar. If discovery is unavailable, Advanced
 accepts exact names, one per line. A blank include list means all calendars,
 then exclusions apply.
 
+Select the color dot beside a subscription or a calendar inside an expanded
+CalDAV account. Choose a preset, enter #RRGGBB, or reset to automatic to use
+the remote color or an assigned palette color. Save or discard as usual.
+
 Use the account menu to edit, sync or remove a source. **Done** stages an edit.
 **Save** writes changes and stores subscription URLs and new passwords in the system keyring.
 Leave the subscription URL blank to keep or retest it. Existing plaintext

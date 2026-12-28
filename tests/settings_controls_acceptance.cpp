@@ -6,8 +6,8 @@
 
 #include <QAccessible>
 #include <QDir>
-#include <QFile>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QJSValue>
 #include <QProcess>
 #include <QQmlContext>
@@ -176,6 +176,24 @@ void verifyCalendar(QQuickWindow* window) {
   scheme.close();
   QTest::qWait(500);
   capture("light");
+  invoke(named(window, "calendarColor-ics:holidays-default"), "click");
+  auto* chooser = named(window, "calendarColorDialog");
+  require(QTest::qWaitFor([&] { return chooser->property("opened").toBool(); }), "Open color picker");
+  QTest::keyClick(window, Qt::Key_Right);
+  QTest::keyClick(window, Qt::Key_Space);
+  auto* hex = named(window, "calendarHexColor");
+  require(hex->property("acceptableInput").toBool(), "Keyboard preset selection");
+  set(hex, "text", "#12");
+  require(!named(window, "applyCalendarColor")->property("enabled").toBool(), "Short color accepted");
+  set(hex, "text", "#12abcd");
+  capture("color");
+  invoke(named(window, "applyCalendarColor"), "click");
+  require(coordinator->property("isDirty").toBool(), "Color change not staged");
+  invoke(coordinator, "save");
+  require(!coordinator->property("isDirty").toBool(), "Color save failed");
+  require(file.open(QIODevice::ReadOnly), "Read color");
+  require(file.readAll().contains("default=#12abcd"), "Missing stored color");
+  file.close();
   auto* dialog = named(window, "calendarEditor");
   require(QMetaObject::invokeMethod(dialog, "begin", Q_ARG(QString, "caldav:work"), Q_ARG(bool, true)),
           "Calendar editor");
@@ -784,14 +802,16 @@ void verify(QQuickWindow* window) {
   auto* recorder = named(window, "shortcutRecorder");
   require(QTest::qWaitFor([&] { return recorder->property("opened").toBool(); }), "Recorder did not open");
   auto* recorderBackground = objectProperty(recorder, "background");
-  require(recorderBackground->property("color").value<QColor>() == windowBackground(), "Recorder opened in wrong scheme");
+  require(recorderBackground->property("color").value<QColor>() == windowBackground(),
+          "Recorder opened in wrong scheme");
   require(schemeFile.open(QIODevice::WriteOnly), "Cannot restore disposable dark scheme");
   schemeFile.write("version = 2\n[theme]\nscheme = 'holonight-dark'\n");
   schemeFile.close();
   require(QTest::qWaitFor([&] {
             return windowBackground() == originalColor &&
                    recorderBackground->property("color").value<QColor>() == originalColor;
-          }), "Open recorder did not follow the dark scheme");
+          }),
+          "Open recorder did not follow the dark scheme");
   QTest::keyPress(window, Qt::Key_Meta);
   shortcutLabel(window, "shortcutPreview", "Super", "Super");
   QTest::keyRelease(window, Qt::Key_Meta);

@@ -16,5 +16,7 @@ without writing. New origins require new passwords.
 The page watches the Shell bus owner and reads Calendar1 asynchronously without
 activation. An absent Shell disables runtime actions only. Verify with the
 configuration document tests, fake keyring, isolated calendar window test and
-installed package consumer. Discovery names stay in memory and selections use
+installed package consumer. Calendar1 collection metadata and worker discovery supply the color picker.
+Only explicit colors enter account edits. Reset removes the override and
+discard restores the previous selection. Discovery names stay in memory and selections use
 the existing include and exclude lists.

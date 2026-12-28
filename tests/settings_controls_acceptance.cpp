@@ -397,6 +397,70 @@ void capture(QQuickWindow* window, const QString& name) {
   require(window->grabWindow().save(path + "/" + name + ".png"), "Shortcut capture");
 }
 
+QQuickItem* shortcutItem(QObject* root, const char* name) {
+  auto* item = qobject_cast<QQuickItem*>(named(root, name));
+  require(item, name);
+  return item;
+}
+
+void verifyShortcutRows(QQuickWindow* window, QQuickItem* list) {
+  window->resize(924, 560);
+  QTest::qWait(100);
+  auto* shell = shortcutItem(list, "shortcutGroup-shell");
+  auto* row = shortcutItem(list, "shortcutRow-shell.launcher");
+  for (auto* item : {shell, row}) {
+    auto* line = shortcutItem(item, "shortcutSeparator");
+    auto* fill = qobject_cast<QQuickItem*>(objectProperty(item, "background"));
+    require(fill->x() == line->x() && fill->width() == line->width() && fill->y() == 2 &&
+                line->y() - fill->y() - fill->height() == 2,
+            "Shortcut highlight insets");
+  }
+  require(named(shell, "shortcutCount")->property("rawText") == "(5)", "Section count");
+
+  auto* app = shortcutItem(list, "shortcutGroup-app");
+  auto position = [&] { return app->mapToItem(list, QPointF{}).y(); };
+  for (const auto y : {list->height() - app->height(), list->height() / 2, 0.0}) {
+    set(list, "contentY", app->y() - y);
+    QTest::qWait(50);
+    for (int i = 0; i < 2; ++i) {
+      const auto before = position();
+      const int count = list->property("count").toInt();
+      click(window, app);
+      require(count != list->property("count").toInt(), "Toggle scrolled section");
+      const auto stable = [&] {
+        return qAbs(position() - before) < 1 ||
+               (position() > before && list->property("atYEnd").toBool() && count > list->property("count").toInt());
+      };
+      require(stable(), "Section moved immediately");
+      QTest::qWait(300);
+      require(stable(), "Delayed section movement");
+    }
+  }
+  invoke(list, "positionViewAtBeginning");
+  window->resize(924, 720);
+  QTest::qWait(50);
+}
+
+void verifyShortcutMenu(QQuickWindow* window, QObject* menu, QQuickItem* anchor) {
+  require(QTest::qWaitFor([&] { return menu->property("opened").toBool(); }), "Open shortcut menu");
+  auto* frame = qobject_cast<QQuickItem*>(objectProperty(menu, "background"));
+  const auto bounds = frame->mapRectToScene(frame->boundingRect());
+  const auto button = anchor->mapRectToScene(anchor->boundingRect());
+  require(qAbs(bounds.right() - button.right()) <= 1, "Menu right alignment");
+  const bool above = button.bottom() + 4 + bounds.height() > window->height() - 8;
+  require(qAbs(above ? button.top() - bounds.bottom() - 4 : bounds.top() - button.bottom() - 4) <= 1,
+          "Shortcut menu vertical gap");
+  require(bounds.right() <= window->width() - 8 && bounds.top() >= 8 && bounds.bottom() <= window->height() - 8,
+          "Shortcut menu window margins");
+  auto* content = qobject_cast<QQuickItem*>(objectProperty(menu, "contentItem"));
+  const bool add = menu->objectName() == "shortcutChoices";
+  auto* longest = visibleText(content, add ? "Run custom command" : "Restore defaults");
+  require(longest && longest->width() >= longest->implicitWidth(), "Truncated shortcut menu item");
+  capture(window, add ? "add-menu" : above ? "row-above" : "row-below");
+  QTest::keyClick(window, Qt::Key_Escape);
+  require(QTest::qWaitFor([&] { return !menu->property("visible").toBool(); }), "Dismiss shortcut menu");
+}
+
 void verifyShortcutConflicts(QQuickWindow* window, ShortcutEditModel* editor) {
   namespace C = HoloNight::Config;
   auto* dialog = named(window, "conflictDialog");
@@ -884,6 +948,7 @@ void verify(QQuickWindow* window) {
   require(!named(window, "createShortcut")->property("enabled").toBool(), "Read-only creation");
   const auto count = [&] { return shortcuts->property("count").toInt(); };
   const int initialRows = count();
+  verifyShortcutRows(window, shortcuts);
   invoke(named(window, "shortcutGroup-shell"), "click");
   require(count() < initialRows, "Collapse category");
   set(named(window, "shortcutSearch"), "text", "launcher");
@@ -903,6 +968,9 @@ void verify(QQuickWindow* window) {
   set(filter, "currentIndex", 0);
   invoke(management, "click");
   capture(window, "page");
+  auto* create = shortcutItem(window, "createShortcut");
+  click(window, create);
+  verifyShortcutMenu(window, named(window, "shortcutChoices"), create);
   window->resize(1244, 800);
   capture(window, "wide");
   window->resize(924, 720);
@@ -911,7 +979,7 @@ void verify(QQuickWindow* window) {
   QElapsedTimer searchTimer;
   searchTimer.start();
   set(shortcutSearch, "text", "launcher");
-  require(shortcutPage->property("matches").value<QJSValue>().toVariant().toList().size() == 1, "Shortcut search");
+  require(count() == 2, "Shortcut search");
   QTextStream(stdout) << "SHORTCUT_SEARCH_US " << searchTimer.nsecsElapsed() / 1000 << Qt::endl;
   auto* editor = qobject_cast<ShortcutEditModel*>(objectProperty(shortcutPage, "editor"));
   require(editor, "Shortcut editor missing");
@@ -941,10 +1009,55 @@ void verify(QQuickWindow* window) {
   require(QTest::qWaitFor([&] { return label->implicitHeight() > 0; }), "Keycaps missing");
   const auto singleLine = label->implicitHeight();
   require(editor->assign("shell.launcher", "", "Super+Ctrl+Alt+Shift+F12", false).isEmpty(), "Long combination");
+  require(editor->assign("shell.launcher", "", "Ctrl+Return", true).isEmpty(), "Return alternative");
+  capture(window, "long");
   require(QTest::qWaitFor(
               [&] { return qobject_cast<QQuickItem*>(named(window, launcher))->implicitHeight() > singleLine; }),
           "Long shortcut alternatives must wrap");
-  capture(window, "long");
+  auto* actions = shortcutItem(window, "shortcutActions-shell.launcher");
+  auto* heading = shortcutItem(window, "shortcutHeading");
+  require(qAbs(heading->mapToScene({heading->width(), 0}).x() + 8 - actions->mapToScene({}).x()) < 1,
+          "Shortcut heading alignment");
+  label = shortcutItem(window, launcher);
+  for (const auto* keyName : {"Ctrl", "Return"}) {
+    auto* cap = visibleText(label, keyName);
+    require(cap && !cap->property("wrap").toBool() && cap->width() >= cap->implicitWidth(), "Unbroken key name");
+  }
+  auto* last = visibleText(label, "Return");
+  require(qAbs(last->mapToScene({last->width(), 0}).x() + 8 - actions->mapToScene({}).x()) <= 1,
+          "Wrapped shortcut trailing edge");
+  editor->remove("shell.launcher", "Ctrl+Return");
+  set(shortcutSearch, "text", "Hyper+F12");
+  shortcutLabel(window, launcher, "Super+R / Super+F2 / Hyper+F12",
+                "Super plus R or Super plus F2 or Super plus Ctrl plus Alt plus Shift plus F12");
+  QTest::qWait(50);
+  auto* hyper = visibleText(shortcutItem(window, launcher), "Hyper");
+  require(hyper, "Hyper keycap");
+  QTest::mouseMove(window, hyper->mapToScene(hyper->boundingRect().center()).toPoint());
+  require(QTest::qWaitFor([&] { return visibleText(window->contentItem(), "Hyper = Super + Ctrl + Alt + Shift"); }),
+          "Managed modifier tooltip");
+  click(window, hyper);
+  auto* sheet = named(window, "shortcutEditor");
+  require(QTest::qWaitFor([&] { return sheet->property("opened").toBool(); }), "Open Hyper editor");
+  shortcutLabel(window, "shortcutAlternative-Super+Ctrl+Alt+Shift+F12", "Super+Ctrl+Alt+Shift+F12",
+                "Super plus Ctrl plus Alt plus Shift plus F12");
+  invoke(sheet, "close");
+  require(QTest::qWaitFor([&] { return !sheet->property("visible").toBool(); }), "Close Hyper editor");
+  require(editor->assign("shell.launcher", "", "Ctrl+Alt+Shift+g", true).isEmpty(), "Meh binding");
+  set(shortcutSearch, "text", "Meh+G");
+  invoke(management, "click");
+  QTest::qWait(100);
+  for (auto text : {QString("Hyper"), QString("Meh")}) {
+    auto* cap = visibleText(shortcutItem(window, launcher), text);
+    require(cap && !cap->property("wrap").toBool() && cap->width() >= cap->implicitWidth(), "Natural keycap width");
+    QTest::mouseMove(window, cap->mapToScene(cap->boundingRect().center()).toPoint());
+    const auto tip = text == "Hyper" ? "Hyper = Super + Ctrl + Alt + Shift" : "Meh = Ctrl + Alt + Shift";
+    require(QTest::qWaitFor([&] { return visibleText(window->contentItem(), tip); }), "Read-only modifier tooltip");
+  }
+  QTest::mouseMove(window, {10, 10});
+  invoke(management, "click");
+  set(shortcutSearch, "text", "Super+R / Super+F2");
+  editor->remove("shell.launcher", "Ctrl+Alt+Shift+g");
   editor->remove("shell.launcher", "Super+Ctrl+Alt+Shift+F12");
   shortcuts->forceActiveFocus();
   QTest::keyClick(window, Qt::Key_Home);
@@ -958,9 +1071,23 @@ void verify(QQuickWindow* window) {
   require(shortcuts->property("currentIndex").toInt() == 1, "Shortcut Vim down");
   QTest::keyClick(window, Qt::Key_Menu);
   auto* context = named(window, "shortcutContext");
-  require(QTest::qWaitFor([&] { return context->property("opened").toBool(); }), "Keyboard context");
+  actions = shortcutItem(window, "shortcutActions-shell.launcher");
+  verifyShortcutMenu(window, context, actions);
+  QTest::keyClick(window, Qt::Key_F10, Qt::ShiftModifier);
+  verifyShortcutMenu(window, context, actions);
+  const auto pointer = shortcutItem(window, "shortcutRow-shell.launcher")->mapToScene({60, 12}).toPoint();
+  QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, pointer);
+  require(QTest::qWaitFor([&] { return context->property("opened").toBool(); }), "Pointer context menu");
+  auto* frame = qobject_cast<QQuickItem*>(objectProperty(context, "background"));
+  require(frame->mapToScene({}).toPoint() == pointer, "Context menu at pointer");
   QTest::keyClick(window, Qt::Key_Escape);
-  require(QTest::qWaitFor([&] { return !context->property("visible").toBool(); }), "Dismiss context");
+  require(QTest::qWaitFor([&] { return !context->property("visible").toBool(); }), "Dismiss pointer menu");
+  window->resize(924, 484);
+  QTest::qWait(100);
+  click(window, actions);
+  verifyShortcutMenu(window, context, actions);
+  window->resize(924, 720);
+  shortcuts->forceActiveFocus();
   QTest::keyClick(window, Qt::Key_Return);
   auto* editDialog = named(window, "shortcutEditor");
   auto* background = objectProperty(editDialog, "background");
@@ -1050,6 +1177,20 @@ void verify(QQuickWindow* window) {
   require(QTest::qWaitFor([&] { return !recorder->property("visible").toBool() && shortcuts->hasActiveFocus(); }),
           "Apply manual assignment and restore focus");
   set(shortcutSearch, "text", "");
+  if (!qEnvironmentVariableIsEmpty("HOLONIGHT_SHORTCUT_CAPTURES")) {
+    require(schemeFile.open(QIODevice::WriteOnly), "Switch to light shortcuts");
+    schemeFile.write("version = 2\n[theme]\nscheme = 'holonight-light'\n");
+    schemeFile.close();
+    require(QTest::qWaitFor([&] { return popupColor() != originalColor; }), "Light shortcut list");
+    capture(window, "page-light");
+    window->resize(1244, 800);
+    capture(window, "wide-light");
+    window->resize(924, 720);
+    require(schemeFile.open(QIODevice::WriteOnly), "Restore dark shortcuts");
+    schemeFile.write("version = 2\n[theme]\nscheme = 'holonight-dark'\n");
+    schemeFile.close();
+    require(QTest::qWaitFor([&] { return popupColor() == originalColor; }), "Dark shortcut list");
+  }
   auto choose = [&](const QString& title) {
     invoke(named(window, "createShortcut"), "click");
     auto* item = visibleText(window->contentItem(), title);

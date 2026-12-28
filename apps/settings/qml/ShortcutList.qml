@@ -12,52 +12,68 @@ import "ShortcutFormat.js" as ShortcutFormat
 ColumnLayout {
     id: root
     required property ShortcutEditModel editor
-    required property var rows
-    required property bool filtering
+    required property var results
     required property var expansion
     signal edit(var row)
     spacing: 0
-    readonly property int split: Math.round(width * 0.56)
-    readonly property var entries: {
-        const result = [];
-        for (const category of new Set(rows.map(row => row.category))) {
-            const members = rows.filter(row => row.category === category);
-            const group = members[0].action.split(".")[0];
-            const opened = filtering || !!expansion.groups[group];
-            result.push({ group, name: category, opened, count: members.length });
-            if (opened)
-                result.push(...members);
-        }
-        return result;
+    readonly property int actionsWidth: editor.managed ? 36 : 0
+    readonly property int trailingGap: editor.managed ? 8 : 0
+
+    ListModel {
+        id: entries
+        dynamicRoles: true
     }
 
+    function populate(): void {
+        entries.clear();
+        for (const category of new Set(results.rows.map(row => row.category))) {
+            const members = results.rows.filter(row => row.category === category);
+            const group = members[0].action.split(".")[0];
+            const opened = results.filtering || !!expansion.groups[group];
+            entries.append({record: {group, name: category, opened, count: members.length}});
+            if (opened)
+                entries.append(members.map(record => ({record})));
+        }
+        view.forceLayout();
+    }
+    Component.onCompleted: populate()
+    onResultsChanged: if (results && expansion) populate()
+
     function restore(action: string): void {
-        const index = entries.findIndex(row => row.action === action);
-        if (index >= 0)
-            view.currentIndex = index;
+        for (let i = 0; i < entries.count; ++i) {
+            if (entries.get(i).record.action === action) {
+                view.currentIndex = i;
+                break;
+            }
+        }
         view.forceActiveFocus(Qt.ShortcutFocusReason);
     }
     function activate(index: int): void {
-        const row = entries[index];
-        if (!row)
+        if (index < 0 || index >= entries.count)
             return;
-        view.currentIndex = index;
-        if (row.group) {
-            if (!filtering) {
-                expansion.groups = Object.assign({}, expansion.groups, { [row.group]: !row.opened });
-                view.currentIndex = index;
-            }
-        } else if (editor.managed) {
-            edit(row);
+        const row = entries.get(index).record;
+        if (!row.group) {
+            if (editor.managed)
+                edit(row);
+            return;
         }
-    }
-    function context(index: int): void {
-        const row = entries[index];
-        if (!row || row.group || !editor.managed)
+        if (results.filtering)
             return;
-        view.currentIndex = index;
-        contextMenu.row = row;
-        contextMenu.popup(view.currentItem, split, view.currentItem.height);
+        const opened = !row.opened;
+        expansion.groups = Object.assign({}, expansion.groups, { [row.group]: opened });
+        entries.setProperty(index, "record", Object.assign({}, row, {opened}));
+        if (opened)
+            entries.insert(index + 1, results.rows.filter(item => item.category === row.name).map(record => ({record})));
+        else
+            entries.remove(index + 1, row.count);
+        view.forceLayout();
+    }
+    function context(item: var, pointer: var): void {
+        if (!item || item.heading || !editor.managed)
+            return;
+        view.currentIndex = item.index;
+        contextMenu.row = item.record;
+        contextMenu.showAt(item.actionsButton, pointer);
     }
     onActiveFocusChanged: if (activeFocus && !view.activeFocus) view.forceActiveFocus(Qt.TabFocusReason)
     Item {
@@ -71,7 +87,9 @@ ColumnLayout {
             font.bold: true
         }
         HnLabel {
-            x: root.split
+            objectName: "shortcutHeading"
+            anchors.right: parent.right
+            anchors.rightMargin: 16 + root.actionsWidth + root.trailingGap
             anchors.verticalCenter: parent.verticalCenter
             rawText: qsTr("Shortcut")
             font.bold: true
@@ -91,12 +109,13 @@ ColumnLayout {
         Layout.fillHeight: true
         clip: true
         activeFocusOnTab: true
-        model: root.entries
+        model: entries
+        highlightMoveDuration: 0
         Controls.ScrollBar.vertical: Controls.ScrollBar {}
         Keys.onPressed: event => {
             if ((event.key === Qt.Key_Menu && !event.modifiers) ||
                     (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
-                root.context(currentIndex);
+                root.context(currentItem, null);
                 event.accepted = true;
                 return;
             }
@@ -119,11 +138,15 @@ ColumnLayout {
         }
         delegate: HnListDelegate {
             id: entry
-            required property var modelData
+            required property var record
             required property int index
-            readonly property bool heading: !!modelData.group
-            objectName: heading ? "shortcutGroup-" + modelData.group : "shortcutRow-" + modelData.action
+            readonly property bool heading: !!record.group
+            objectName: heading ? "shortcutGroup-" + record.group : "shortcutRow-" + record.action
+            property Item actionsButton
             width: view.width
+            leftInset: heading ? 0 : 40
+            topInset: 2
+            bottomInset: 2 + separator.height
             height: Math.max(heading ? 44 : 38, implicitHeight)
             leftPadding: heading ? 8 : 44
             rightPadding: 16
@@ -131,9 +154,9 @@ ColumnLayout {
             focusPolicy: Qt.NoFocus
             currentItemSelects: false
             keyboardCursor: ListView.isCurrentItem && view.activeFocus && view.HnInputInteraction.keyboardInput
-            Accessible.name: heading ? modelData.name + " (" + modelData.count + ")" : modelData.name
-            Accessible.description: heading ? (modelData.opened ? qsTr("Expanded") : qsTr("Collapsed"))
-                : (modelData.keys.length ? ShortcutFormat.format(modelData.keys, true) : qsTr("Not assigned")) + " " + modelData.issue
+            Accessible.name: heading ? record.name + " (" + record.count + ")" : record.name
+            Accessible.description: heading ? (record.opened ? qsTr("Expanded") : qsTr("Collapsed"))
+                : (record.keys.length ? ShortcutFormat.format(record.keys, true) : qsTr("Not assigned")) + " " + record.issue
             onClicked: {
                 view.currentIndex = index;
                 view.forceActiveFocus(Qt.MouseFocusReason);
@@ -143,12 +166,14 @@ ColumnLayout {
             onDoubleClicked: if (!heading) root.activate(index)
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                onTapped: root.context(entry.index)
+                onTapped: point => root.context(entry, point.scenePosition)
             }
             contentItem: Loader {
                 sourceComponent: entry.heading ? category : action
             }
             HnSeparator {
+                id: separator
+                objectName: "shortcutSeparator"
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 anchors.leftMargin: entry.heading ? 0 : 40
@@ -160,72 +185,94 @@ ColumnLayout {
                     spacing: 10
                     HnIcon {
                         source: "qrc:/HolonightSettings/settings-navigation/chevron.svg"
-                        rotation: entry.modelData.opened ? 90 : 0
+                        rotation: entry.record.opened ? 90 : 0
                         size: 16
                     }
                     HnIcon {
                         readonly property var icons: ({shell: "launcher", app: "integrations", window: "computer", workspace: "workspaces"})
-                        source: "qrc:/HolonightSettings/settings-navigation/" + (icons[entry.modelData.group] ?? "advanced") + ".svg"
+                        source: "qrc:/HolonightSettings/settings-navigation/" + (icons[entry.record.group] ?? "advanced") + ".svg"
                         size: 18
                     }
                     HnLabel {
-                        rawText: entry.modelData.name
+                        rawText: entry.record.name
                         font.bold: true
                     }
-                    HnKeyHint { text: String(entry.modelData.count) }
+                    HnLabel {
+                        objectName: "shortcutCount"
+                        Layout.leftMargin: -6
+                        rawText: "(" + entry.record.count + ")"
+                        color: HoloniightPalette.textSecondary
+                    }
                     Item { Layout.fillWidth: true }
                 }
             }
             Component {
                 id: action
                 RowLayout {
-                    spacing: 12
+                    spacing: 0
                     ColumnLayout {
-                        Layout.minimumWidth: root.split - entry.leftPadding - 12
-                        Layout.maximumWidth: Layout.minimumWidth
+                        id: description
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 140
+                        Layout.rightMargin: 12
                         spacing: 2
                         HnLabel {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            rawText: entry.modelData.name
+                            rawText: entry.record.name
                         }
                         HnLabel {
-                            objectName: "shortcutIssue-" + entry.modelData.action
+                            objectName: "shortcutIssue-" + entry.record.action
                             Layout.fillWidth: true
                             visible: !!rawText
-                            rawText: entry.modelData.issue
-                            color: entry.modelData.conflicting ? HoloniightPalette.warning : HoloniightPalette.textSecondary
+                            rawText: entry.record.issue
+                            color: entry.record.conflicting ? HoloniightPalette.warning : HoloniightPalette.textSecondary
                             wrapMode: Text.Wrap
                         }
                     }
-                    Controls.AbstractButton {
-                        objectName: "editShortcut-" + entry.modelData.action
-                        Layout.fillWidth: true
+                    Item {
+                        readonly property real available: entry.availableWidth - description.Layout.minimumWidth
+                            - description.Layout.rightMargin - root.actionsWidth - root.trailingGap
+                        Layout.preferredWidth: Math.max(0, Math.min(keys.preferredWidth, available))
                         Layout.minimumWidth: 0
-                        focusPolicy: Qt.NoFocus
-                        enabled: root.editor.managed
-                        Accessible.name: qsTr("Edit %1").arg(entry.modelData.name)
-                        padding: 0
-                        implicitHeight: implicitContentHeight
-                        contentItem: ShortcutKeys {
-                            objectName: "shortcutLabel-" + entry.modelData.action
-                            combinations: entry.modelData.keys
+                        Layout.rightMargin: root.trailingGap
+                        implicitHeight: keys.implicitHeight
+                        ShortcutKeys {
+                            id: keys
+                            width: parent.width
+                            grid: true
+                            objectName: "shortcutLabel-" + entry.record.action
+                            combinations: entry.record.keys
                         }
-                        onClicked: root.activate(entry.index)
+                        Controls.AbstractButton {
+                            objectName: "editShortcut-" + entry.record.action
+                            hoverEnabled: false
+                            anchors.fill: parent
+                            focusPolicy: Qt.NoFocus
+                            enabled: root.editor.managed
+                            Accessible.name: qsTr("Edit %1").arg(entry.record.name)
+                            onClicked: {
+                                view.currentIndex = entry.index;
+                                root.activate(entry.index);
+                            }
+                        }
                     }
                     Controls.ToolButton {
+                        Component.onCompleted: entry.actionsButton = this
+                        objectName: "shortcutActions-" + entry.record.action
+                        Layout.preferredWidth: root.actionsWidth
                         visible: root.editor.managed
                         focusPolicy: Qt.NoFocus
                         Layout.preferredHeight: 30
                         text: "⋯"
-                        Accessible.name: qsTr("Actions for %1").arg(entry.modelData.name)
-                        onClicked: root.context(entry.index)
+                        Accessible.name: qsTr("Actions for %1").arg(entry.record.name)
+                        onClicked: root.context(entry, null)
                     }
                 }
             }
         }
     }
-    Controls.Menu {
+    ShortcutMenu {
         id: contextMenu
         objectName: "shortcutContext"
         property var row: ({})

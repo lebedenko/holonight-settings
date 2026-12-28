@@ -15,11 +15,15 @@ Item {
     required property QtObject expansion
     readonly property var actions: editor.rows
     readonly property string query: search.text.trim().toLowerCase()
-    readonly property var matches: actions.filter(row => {
-        const included = [true, row.keys.length > 0, !row.keys.length, row.overridden, row.conflicting, row.removable];
-        return included[filter.currentIndex] && (!query ||
-            [row.name, row.category, row.action, ...row.keys, ShortcutFormat.format(row.keys, false)]
-                .join(" ").toLowerCase().includes(query));
+    readonly property var results: ({
+        filtering: !!query || filter.currentIndex !== 0,
+        rows: actions.filter(row => {
+            const included = [true, row.keys.length > 0, !row.keys.length, row.overridden, row.conflicting, row.removable];
+            return included[filter.currentIndex] && (!query ||
+                [row.name, row.category, row.action, ...row.keys, ShortcutFormat.format(row.keys, false),
+                 ShortcutFormat.format(row.keys.map(ShortcutFormat.gridCombination), false)]
+                    .join(" ").toLowerCase().includes(query));
+        })
     })
 
     function confirmReset(): void { dialogs.confirmReset(); }
@@ -113,11 +117,27 @@ Item {
             Controls.Button {
                 id: add
                 objectName: "createShortcut"
-                text: qsTr("Add shortcut") + "  ▾"
+                text: qsTr("Add shortcut")
                 highlighted: true
                 enabled: root.editor.managed
-                onClicked: choices.popup(0, height)
-                Controls.Menu {
+                contentItem: RowLayout {
+                    spacing: 4
+                    Controls.Label {
+                        id: addLabel
+                        text: add.text
+                        font: add.font
+                        color: add.icon.color.a ? add.icon.color : add.palette.buttonText
+                    }
+                    HnIcon {
+                        source: "qrc:/HolonightSettings/settings-navigation/chevron.svg"
+                        rotation: 90
+                        size: 16
+                        normalColor: addLabel.color
+                    }
+                }
+                onClicked: choices.showAt(add, null)
+                ShortcutMenu {
+                    objectName: "shortcutChoices"
                     id: choices
                     Controls.MenuItem {
                         text: qsTr("Launch application")
@@ -134,8 +154,7 @@ Item {
             id: list
             Layout.fillWidth: true
             Layout.fillHeight: true
-            rows: root.matches
-            filtering: !!root.query || filter.currentIndex !== 0
+            results: root.results
             expansion: root.expansion
             editor: root.editor
             onEdit: row => dialogs.editRow(row)

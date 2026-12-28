@@ -2,13 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
 #include "SettingsApplication.h"
+#include "ShortcutEditModel.h"
 
 #include <QAccessible>
 #include <QDir>
 #include <QFile>
+#include <QElapsedTimer>
 #include <QJSValue>
 #include <QProcess>
 #include <QQmlContext>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
@@ -123,6 +126,20 @@ void scrollAppearance(QQuickWindow* window, QObject* page) {
   QTextStream(stdout) << "SCROLL_APPEARANCE_OK\n";
 }
 
+void shortcutLabel(QObject* root, const char* name, const QString& text, const QString& spoken) {
+  auto* label = named(root, name);
+  auto* accessible = QAccessible::queryAccessibleInterface(label);
+  require(accessible && accessible->text(QAccessible::Name) == spoken, qPrintable("Accessible " + QString(name)));
+  require(label->property("keyGroups").value<QJSValue>().property("length").toInt() == 0, "Expected literal keys");
+  for (auto* item : qobject_cast<QQuickItem*>(label)->childItems()) {
+    if (item->isVisible() && item->property("text").isValid()) {
+      require(item->property("text").toString() == text && !text.contains("Key 0"), name);
+      return;
+    }
+  }
+  throw std::runtime_error(name);
+}
+
 void verifyWeather(QQuickWindow* window) {
   require(QTest::qWaitForWindowExposed(window), "Settings window was not exposed");
   auto* shell = objectProperty(window, "shellModel");
@@ -200,6 +217,126 @@ void verifyWeather(QQuickWindow* window) {
   QFile mappings(QStringLiteral("/proc/self/maps"));
   require(mappings.open(QIODevice::ReadOnly), "Cannot inspect mappings");
   QTextStream(stdout) << "PAGE weather\nMAPS_BEGIN\n" << mappings.readAll() << "MAPS_END\nACCEPTANCE_OK\n";
+}
+
+QQuickItem* visibleText(QQuickItem* root, const QString& text) {
+  if (!root->isVisible()) return nullptr;
+  if (root->property("text").toString() == text) return root;
+  for (auto* child : root->childItems())
+    if (auto* match = visibleText(child, text)) return match;
+  return nullptr;
+}
+
+void verifyShortcutConflicts(QQuickWindow* window, ShortcutEditModel* editor) {
+  namespace C = HoloNight::Config;
+  auto* dialog = named(window, "conflictDialog");
+  auto* content = qobject_cast<QQuickItem*>(objectProperty(dialog, "contentItem"));
+  auto find = [&](const QString& text) { return visibleText(content, text); };
+  auto click = [&](const QString& text) {
+    auto* button = find(text);
+    require(button, qPrintable(text));
+    invoke(button, "click");
+  };
+  auto open = [&] {
+    editor->save();
+    require(QTest::qWaitFor([&] { return dialog->property("opened").toBool(); }), "Shortcut conflict missing");
+  };
+  auto closed = [&] {
+    require(QTest::qWaitFor([&] { return !dialog->property("visible").toBool(); }), "Conflict still visible");
+  };
+  C::ShortcutProfile profile;
+  profile.bindings["custom.test"] = {"Super+F9", "Super+F10"};
+  profile.commands["custom.test"] = {"echo", "original"};
+  auto write = [&](const QString& name) {
+    profile.names["custom.test"] = name.toStdString();
+    auto doc = C::readDocument(*C::resolveShortcutsPath().value);
+    require(doc && C::stageShortcuts(*doc.value, profile).result.status == C::SaveStatus::Success,
+            "Disposable shortcut profile");
+  };
+  write("Shortcut test (external)");
+  editor->resolve(false);
+  require(editor->command("custom.test", "Shortcut test (draft)", "echo original").isEmpty(), "Draft rename");
+  write("Shortcut test (disk)");
+  open();
+  require(find("Action name") && find("Before: Shortcut test (external)") && find("External: Shortcut test (disk)") &&
+              find("Pending: Shortcut test (draft)") && !find("Shortcuts") && !find("Command"),
+          "Name comparison");
+  click("Keep pending");
+  closed();
+  require(editor->dirty() && !editor->conflict(), "Keep pending lost draft");
+  write("Shortcut test (rollback)");
+  open();
+  click("Accept external");
+  closed();
+  require(!editor->dirty(), "Accept external retained draft");
+  editor->remove("custom.test", "Super+F10");
+  write("Shortcut test (newer)");
+  open();
+  auto* alternatives = find("Before: Super+F9 / Super+F10");
+  require(alternatives && find("External: Shortcut test (newer)") && find("Pending: Shortcut test (rollback)") &&
+              find("Pending: Super+F9"),
+          "Rollback comparison");
+  require(QAccessible::queryAccessibleInterface(alternatives)->text(QAccessible::Name) ==
+              "Before: Super plus F9 or Super plus F10",
+          "Spoken alternatives");
+  click("Accept external");
+  closed();
+  const auto longName = "<b>" + QString(150, 'x') + "</b>";
+  require(editor->command("custom.test", longName, "echo 'private draft'").isEmpty(), "Draft command");
+  profile.commands["custom.test"] = {"echo", "private disk"};
+  write("Disk");
+  open();
+  require(QTest::qWaitFor([&] {
+            auto* value = find("Pending: " + longName);
+            return value && value->height() > 40;
+          }),
+          "Long conflict value must wrap");
+  auto* longValue = find("Pending: " + longName);
+  require(longValue->property("textFormat").toInt() == Qt::PlainText, "Long literal text");
+  auto* flick = objectProperty(content, "contentItem");
+  require(flick->property("contentHeight").toReal() > content->height(), "Expected scrolling");
+  require(find("Show commands") && find("External: Modified") && !find("Pending: 'echo' 'private draft'"),
+          "Command concealment");
+  auto* concealed = QAccessible::queryAccessibleInterface(find("External: Modified"));
+  require(concealed && concealed->text(QAccessible::Name) == "External: Modified" &&
+              !concealed->text(QAccessible::Description).contains("private disk"),
+          "Concealed command accessibility");
+  const auto color = [&] { return find("External: Modified")->property("color").value<QColor>(); };
+  const auto darkText = color();
+  auto switchScheme = [&](const QByteArray& scheme) {
+    QFile file(qEnvironmentVariable("HOLONIGHT_APPEARANCE_FILE"));
+    require(file.open(QIODevice::WriteOnly), "Disposable conflict scheme");
+    file.write("version = 2\n[theme]\nscheme = 'holonight-" + scheme + "'\n");
+  };
+  switchScheme("light");
+  require(QTest::qWaitFor([&] { return color() != darkText; }), "Open conflict did not follow light scheme");
+  for (int i = 0; i < 10 && !find("Show commands")->hasActiveFocus(); ++i) QTest::keyClick(window, Qt::Key_Tab);
+  auto* toggle = find("Show commands");
+  require(toggle->hasActiveFocus(), "Keyboard command focus");
+  require(QTest::qWaitFor(
+              [&] { return toggle->mapToItem(content, QPointF(0, toggle->height())).y() <= content->height(); }),
+          "Keyboard focus below viewport");
+  QTest::keyClick(window, Qt::Key_Space);
+  require(find("Hide commands") && find("Before: 'echo' 'original'") && find("External: 'echo' 'private disk'") &&
+              find("Pending: 'echo' 'private draft'"),
+          "Command reveal");
+  click("Hide commands");
+  switchScheme("dark");
+  require(QTest::qWaitFor([&] { return color() == darkText; }), "Open conflict did not follow dark scheme");
+  require(!find("External: 'echo' 'private disk'"), "Command hide");
+  click("Show commands");
+  write("Updated");
+  require(QTest::qWaitFor([&] { return find("External: Updated") && find("Show commands"); }),
+          "Live revision did not conceal commands");
+  click("Show commands");
+  invoke(visibleText(qobject_cast<QQuickItem*>(objectProperty(dialog, "footer")), "Cancel"), "click");
+  closed();
+  require(editor->conflict(), "Cancel lost conflict");
+  invoke(dialog, "open");
+  require(QTest::qWaitFor([&] { return dialog->property("opened").toBool() && find("Show commands"); }),
+          "Reopened command privacy");
+  click("Accept external");
+  closed();
 }
 
 void verify(QQuickWindow* window) {
@@ -529,6 +666,95 @@ void verify(QQuickWindow* window) {
   set(weather, "contentY", 100.0);
   require(weather->property("contentY").toReal() == 100.0, "Weather scrolling");
 
+  page("shortcuts");
+  origin(named(window, "shortcutSearch"), style + "TextField.qml");
+  auto* management = named(window, "manageShortcuts");
+  invoke(management, "click");
+  auto* shortcutPage = objectProperty(stack, "currentItem");
+  auto* shortcutSearch = named(window, "shortcutSearch");
+  QElapsedTimer searchTimer;
+  searchTimer.start();
+  set(shortcutSearch, "text", "launcher");
+  require(shortcutPage->property("matches").value<QJSValue>().toVariant().toList().size() == 1, "Shortcut search");
+  QTextStream(stdout) << "SHORTCUT_SEARCH_US " << searchTimer.nsecsElapsed() / 1000 << Qt::endl;
+  auto* editor = qobject_cast<ShortcutEditModel*>(objectProperty(shortcutPage, "editor"));
+  require(editor, "Shortcut editor missing");
+  const auto* launcher = "shortcutLabel-shell.launcher";
+  if (labwc) {
+    shortcutLabel(window, launcher, "No default shortcut", "No default shortcut");
+    set(shortcutSearch, "text", "Alt+Tab");
+    shortcutLabel(window, "shortcutLabel-window.next", "Alt+Tab", "Alt plus Tab");
+    set(shortcutSearch, "text", "focus left");
+    auto* issue = named(window, "shortcutIssue-window.focus.left");
+    require(issue->property("visible").toBool() && issue->property("rawText") == "Unavailable in this session",
+            "Missing unavailable action explanation");
+  }
+  set(shortcutSearch, "text", "launcher");
+  editor->remove("shell.launcher", "");
+  shortcutLabel(window, launcher, "Disabled", "Disabled");
+  for (const auto* combo : {"Super+r", "Super+F2"})
+    require(editor->assign("shell.launcher", "", combo, false).isEmpty(), "Assign alternative");
+  set(shortcutSearch, "text", "Super+R / Super+F2");
+  shortcutLabel(window, launcher, "Super+R / Super+F2", "Super plus R or Super plus F2");
+  auto* label = qobject_cast<QQuickItem*>(named(window, launcher));
+  const auto singleLine = label->implicitHeight();
+  label->setWidth(75);
+  require(label->implicitHeight() > singleLine, "Long shortcut alternatives must wrap");
+  invoke(named(window, "editShortcut-shell.launcher"), "click");
+  auto* editDialog = named(window, "shortcutEditor");
+  auto* background = objectProperty(editDialog, "background");
+  const auto windowBackground = [window] { return QQmlProperty::read(window, "palette.window").value<QColor>(); };
+  const auto originalColor = windowBackground();
+  require(originalColor.isValid(), "Window palette unavailable");
+  QFile schemeFile(qEnvironmentVariable("HOLONIGHT_APPEARANCE_FILE"));
+  require(schemeFile.open(QIODevice::WriteOnly), "Cannot write disposable light scheme");
+  schemeFile.write("version = 2\n[theme]\nscheme = 'holonight-light'\n");
+  schemeFile.close();
+  require(QTest::qWaitFor([&] { return windowBackground() != originalColor; }), "Light scheme did not load");
+  require(QTest::qWaitFor([&] { return background->property("color").value<QColor>() == windowBackground(); }, 1000),
+          "Open shortcut editor did not follow the light scheme");
+  shortcutLabel(window, "shortcutAlternative-Super+r", "Super+R", "Super plus R");
+  shortcutLabel(window, "shortcutAlternative-Super+F2", "Super+F2", "Super plus F2");
+  invoke(named(window, "addShortcut"), "click");
+  auto* recorder = named(window, "shortcutRecorder");
+  require(QTest::qWaitFor([&] { return recorder->property("opened").toBool(); }), "Recorder did not open");
+  auto* recorderBackground = objectProperty(recorder, "background");
+  require(recorderBackground->property("color").value<QColor>() == windowBackground(), "Recorder opened in wrong scheme");
+  require(schemeFile.open(QIODevice::WriteOnly), "Cannot restore disposable dark scheme");
+  schemeFile.write("version = 2\n[theme]\nscheme = 'holonight-dark'\n");
+  schemeFile.close();
+  require(QTest::qWaitFor([&] {
+            return windowBackground() == originalColor &&
+                   recorderBackground->property("color").value<QColor>() == originalColor;
+          }), "Open recorder did not follow the dark scheme");
+  QTest::keyPress(window, Qt::Key_Meta);
+  shortcutLabel(window, "shortcutPreview", "Super", "Super");
+  QTest::keyRelease(window, Qt::Key_Meta);
+  QTest::keyClick(window, Qt::Key_Escape);
+  require(QTest::qWaitFor([&] { return !recorder->property("visible").toBool(); }), "Recorder did not cancel");
+  invoke(named(window, "editShortcut-shell.launcher"), "click");
+  require(background->property("color").value<QColor>() == originalColor, "Editor reopened in wrong scheme");
+  invoke(named(window, "addShortcut"), "click");
+  require(QTest::qWaitFor([&] { return recorder->property("opened").toBool(); }), "Recorder did not reopen");
+  QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier | Qt::AltModifier);
+  shortcutLabel(window, "shortcutPreview", "Ctrl+Alt+T", "Ctrl plus Alt plus T");
+  require(recorder->property("candidate") == "Ctrl+Alt+t", "Capture must stay canonical");
+  invoke(named(window, "manualShortcut"), "click");
+  auto* key = named(window, "manualShortcutKey");
+  set(key, "text", "XF86AudioMute");
+  shortcutLabel(window, "shortcutPreview", "XF86AudioMute", "XF86AudioMute");
+  invoke(named(window, "manualModifier-Super"), "click");
+  set(key, "text", "space");
+  shortcutLabel(window, "shortcutPreview", "Super+Space", "Super plus Space");
+  set(key, "text", "Page_Up");
+  shortcutLabel(window, "shortcutPreview", "Super+Page Up", "Super plus Page Up");
+  invoke(named(window, "manualModifier-Shift"), "click");
+  set(key, "text", "2");
+  shortcutLabel(window, "shortcutPreview", "Super+Shift+2", "Super plus Shift plus 2");
+  invoke(recorder, "close");
+  editor->reset("shell.launcher");
+  invoke(management, "click");
+  verifyShortcutConflicts(window, editor);
   page("keybindings");
   auto* navigation = named(window, "navigationStyleSelector");
   origin(navigation, style + "ComboBox.qml");
@@ -574,6 +800,12 @@ void verify(QQuickWindow* window) {
                            : QStringLiteral("/QtQuick/Controls/Fusion/Dialog.qml"));
   require(objectProperty(dialog, "background")->property("surfaceRole").isValid(),
           "Conflict frame lost Core appearance");
+  const auto appearanceConflict = coordinator->property("conflicts").toList().first().toMap();
+  const auto summary = QString("Before: %1\nExternal: %2\nPending: %3")
+                           .arg(appearanceConflict["baseline"].toString(), appearanceConflict["disk"].toString(),
+                                appearanceConflict["pending"].toString());
+  require(visibleText(qobject_cast<QQuickItem*>(objectProperty(dialog, "contentItem")), summary),
+          "Appearance conflict changed");
   invoke(coordinator, "cancelConflict");
   invoke(dialog, "close");
   require(coordinator->property("conflictDomain").toString().isEmpty(), "Conflict cancel");

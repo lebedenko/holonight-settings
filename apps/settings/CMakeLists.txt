@@ -11,6 +11,8 @@ set(SETTINGS_QML_FILES
     qml/ColorSchemeSwatchCard.qml
     qml/EdgeFadeOverlay.qml
     qml/KeyboardPage.qml
+    qml/ShortcutsPage.qml
+    qml/ShortcutFormat.js
     qml/BarPage.qml
     qml/WeatherPage.qml
     qml/IntegrationsPage.qml
@@ -93,6 +95,8 @@ function(add_settings_application target main_source)
           src/TrashSettingsModel.h
           src/KeyboardLayoutEditModel.h
           src/KeyboardLayoutEditModel.cpp
+          src/ShortcutEditModel.cpp
+          src/ShortcutEditModel.h
           src/TrashSettingsModel.cpp
           src/FileRevision.h
           src/FileRevision.cpp
@@ -132,7 +136,7 @@ function(add_settings_application target main_source)
       Holonight::Trash
       HoloNight::Config
       HoloNightShellConfig::Config
-      HoloNightSystem::Compositor PkgConfig::XKBREGISTRY
+      HoloNightSystem::Compositor PkgConfig::XKBREGISTRY shortcut_recorder
       HoloNightSystem::Bluetooth
       HoloNightSystem::Audio
       HolonightQt::Appearance

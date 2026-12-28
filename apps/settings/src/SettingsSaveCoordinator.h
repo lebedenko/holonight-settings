@@ -2,6 +2,7 @@
 
 #include "KeyboardLayoutEditModel.h"
 #include "LabwcTitlebarModel.h"
+#include "ShortcutEditModel.h"
 #include "TrashSettingsModel.h"
 
 #include <QObject>
@@ -21,6 +22,7 @@ class SettingsSaveCoordinator : public QObject {
   QML_ELEMENT
   QML_UNCREATABLE("SettingsSaveCoordinator is created by SettingsApplication")
   Q_PROPERTY(KeyboardLayoutEditModel* keyboard READ keyboard CONSTANT)
+  Q_PROPERTY(ShortcutEditModel* shortcuts READ shortcuts CONSTANT)
   Q_PROPERTY(LabwcTitlebarModel* titlebar READ titlebar CONSTANT)
   Q_PROPERTY(TrashSettingsModel* trash READ trash CONSTANT)
   Q_PROPERTY(bool isDirty READ isDirty NOTIFY isDirtyChanged)
@@ -34,6 +36,7 @@ class SettingsSaveCoordinator : public QObject {
                           ShellSettingsEditModel* shell, ShellConfigFileService* shell_files,
                           AppearanceAdapterClient* adapter = nullptr, QObject* parent = nullptr);
   KeyboardLayoutEditModel* keyboard() { return &keyboard_; }
+  ShortcutEditModel* shortcuts() { return &shortcuts_; }
   LabwcTitlebarModel* titlebar() { return &titlebar_; }
   void initializeTrash();
   [[nodiscard]] TrashSettingsModel* trash() const { return trash_; }
@@ -62,6 +65,7 @@ class SettingsSaveCoordinator : public QObject {
   void setResult(QString value);
   void setConflict(QString value);
   KeyboardLayoutEditModel keyboard_;
+  ShortcutEditModel shortcuts_;
   LabwcTitlebarModel titlebar_;
   void saveKeyboard();
   void completeSave();

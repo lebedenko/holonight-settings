@@ -19,7 +19,15 @@ SettingsSaveCoordinator::SettingsSaveCoordinator(AppearanceEditModel* appearance
       shell_files_(shell_files),
       adapter_(adapter) {
   connect(&keyboard_, &KeyboardLayoutEditModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
+  connect(&shortcuts_, &ShortcutEditModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
+  connect(&shortcuts_, &ShortcutEditModel::changed, this, &SettingsSaveCoordinator::conflictsChanged);
   connect(&keyboard_, &KeyboardLayoutEditModel::changed, this, &SettingsSaveCoordinator::conflictsChanged);
+  connect(&shortcuts_, &ShortcutEditModel::saved, this, [this](const QString& result) {
+    outcomes_ << result;
+    if (shortcuts_.conflict() && conflict_domain_.isEmpty()) setConflict("Shortcuts");
+    setResult(outcomes_.join(QStringLiteral("; ")));
+    setBusy(false);
+  });
   connect(&keyboard_, &KeyboardLayoutEditModel::saved, this, [this](const QString& result) {
     outcomes_ << result;
     if (keyboard_.conflict() && conflict_domain_.isEmpty()) setConflict("Keyboard");
@@ -85,7 +93,7 @@ void SettingsSaveCoordinator::initializeTrash() {
 }
 
 bool SettingsSaveCoordinator::isDirty() const {
-  return keyboard_.dirty() || titlebar_.dirty() || appearance_->isDirty() || shell_->isDirty() ||
+  return shortcuts_.dirty() || keyboard_.dirty() || titlebar_.dirty() || appearance_->isDirty() || shell_->isDirty() ||
          (trash_ != nullptr && trash_->isDirty());
 }
 void SettingsSaveCoordinator::setBusy(bool value) {
@@ -189,6 +197,10 @@ void SettingsSaveCoordinator::saveKeyboard() {
     completeSave();
 }
 void SettingsSaveCoordinator::completeSave() {
+  if (shortcuts_.dirty()) {
+    shortcuts_.save();
+    return;
+  }
   setResult(outcomes_.join(QStringLiteral("; ")));
   setBusy(false);
 }
@@ -198,6 +210,7 @@ void SettingsSaveCoordinator::discard() {
   }
   setBusy(true);
   keyboard_.resolve(false);
+  shortcuts_.resolve(false);
   QStringList errors;
   if (!appearance_files_->load()) {
     errors << QStringLiteral("Appearance: ") + appearance_files_->error();
@@ -239,12 +252,18 @@ QVariantList SettingsSaveCoordinator::conflicts() const {
       result.push_back(row);
     }
   }
+  if (shortcuts_.conflict()) result.append(shortcuts_.conflictRow());
   if (keyboard_.conflict()) result.append(keyboard_.conflictRow());
   if (titlebar_.conflict()) result.append(titlebar_.conflictRow());
   return result;
 }
 void SettingsSaveCoordinator::resolveConflict(const QString& domain, const QString& property, bool keepPending) {
   if (busy_) {
+    return;
+  }
+  if (domain == "Shortcuts") {
+    shortcuts_.resolve(keepPending);
+    if (conflicts().isEmpty()) setConflict({});
     return;
   }
   if (domain == "Keyboard") {

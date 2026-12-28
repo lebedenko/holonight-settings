@@ -33,6 +33,8 @@ Item {
             return Qt.resolvedUrl("AppearancePage.qml");
         case "keybindings":
             return Qt.resolvedUrl("KeyboardPage.qml");
+        case "shortcuts":
+            return Qt.resolvedUrl("ShortcutsPage.qml");
         case "bar":
             return Qt.resolvedUrl("BarPage.qml");
         case "weather":
@@ -55,7 +57,7 @@ Item {
     }
 
     function pageIndex(pageKey) {
-        const pageKeys = ["appearance", "bar", "sidebar", "launcher", "weather", "notifications", "calendar", "bluetooth", "audio", "workspaces", "keybindings", "integrations", "trash", "advanced", "about", "displays", "profile"];
+        const pageKeys = ["appearance", "bar", "sidebar", "launcher", "weather", "notifications", "calendar", "bluetooth", "audio", "workspaces", "keybindings", "shortcuts", "integrations", "trash", "advanced", "about", "displays", "profile"];
         return pageKeys.indexOf(pageKey);
     }
 
@@ -69,6 +71,8 @@ Item {
             properties.saveCoordinator = root.saveCoordinator;
             properties.wallpaperController = root.wallpaperController;
         }
+        else if (pageKey === "shortcuts")
+            properties.editor = root.saveCoordinator.shortcuts;
         else if (pageKey === "keybindings") {
             properties.editModel = root.shellModel;
             properties.keyboard = root.saveCoordinator.keyboard;

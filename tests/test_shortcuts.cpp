@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ShortcutEditModel.h"
+
+#include <QGuiApplication>
+#include <QProcessEnvironment>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+
+#include <gtest/gtest.h>
+namespace C = HoloNight::Config;
+namespace {
+struct ShortcutTest : testing::Test {
+  QTemporaryDir dir;
+  const QProcessEnvironment original = QProcessEnvironment::systemEnvironment();
+  void SetUp() override {
+    ASSERT_TRUE(dir.isValid());
+    qputenv("XDG_CONFIG_HOME", dir.path().toUtf8());
+    qputenv("XDG_CURRENT_DESKTOP", "labwc");
+    qputenv("HOLONIGHT_LABWC_VARIANT", "desktop");
+    qunsetenv("HOLONIGHT_SESSION_RUN_DIR");
+    qputenv("PATH", dir.path().toUtf8());
+  }
+  void TearDown() override {
+    for (auto key :
+         {"XDG_CONFIG_HOME", "XDG_CURRENT_DESKTOP", "HOLONIGHT_LABWC_VARIANT", "HOLONIGHT_SESSION_RUN_DIR", "PATH"}) {
+      if (original.contains(key))
+        qputenv(key, original.value(key).toUtf8());
+      else
+        qunsetenv(key);
+    }
+  }
+};
+TEST_F(ShortcutTest, AlternativesApprovalAndReset) {
+  ShortcutEditModel model;
+  model.load();
+  EXPECT_FALSE(model.managed());
+  EXPECT_FALSE(model.dirty());
+  model.setManaged(true);
+  EXPECT_FALSE(model.assign("shell.launcher", "", "Super+space", true).isEmpty());
+  EXPECT_TRUE(model.assign("shell.launcher", "", "Alt+F4", false).startsWith("replace:"));
+  EXPECT_TRUE(model.assign("shell.launcher", "", "Alt+F4", true).isEmpty());
+  EXPECT_TRUE(model.assign("shell.launcher", "", "Shift+Super+Q", false).isEmpty());
+  EXPECT_TRUE(model.assign("shell.launcher", "Alt+F4", "Ctrl+r", false).isEmpty());
+  EXPECT_TRUE(model.assign("shell.clipboard", "", "Super+Shift+q", false).startsWith("replace:"));
+  EXPECT_TRUE(model.assign("shell.clipboard", "", "Super+Shift+q", true).isEmpty());
+  model.save();
+  EXPECT_FALSE(model.dirty());
+  auto saved = C::readShortcuts();
+  ASSERT_TRUE(saved);
+  EXPECT_EQ(saved.value->bindings.at("shell.launcher"), (std::vector<std::string>{"Ctrl+r"}));
+  EXPECT_EQ(saved.value->approved, (std::set<std::string>{"Super+Shift+q"}));
+  model.remove("shell.clipboard", "Super+Shift+q");
+  model.reset("shell.launcher");
+  model.save();
+  saved = C::readShortcuts();
+  ASSERT_TRUE(saved);
+  EXPECT_TRUE(saved.value->approved.empty());
+  EXPECT_TRUE(saved.value->bindings.at("shell.clipboard").empty());
+  EXPECT_FALSE(saved.value->bindings.contains("shell.launcher"));
+  model.reset("");
+  model.save();
+  EXPECT_TRUE(C::readShortcuts().value->bindings.empty());
+}
+TEST_F(ShortcutTest, PersonalHyprlandCanApproveAnInactiveKeyWithoutChangingIt) {
+  qputenv("XDG_CURRENT_DESKTOP", "Hyprland");
+  qputenv("HOLONIGHT_SESSION_RUN_DIR", dir.path().toUtf8());
+  QFile ipc(dir.filePath("hyprctl"));
+  ASSERT_TRUE(ipc.open(QIODevice::WriteOnly));
+  ipc.write(R"sh(#!/bin/sh
+if [ "$2" = binds ]; then
+  echo '[{"modmask":64,"key":"V","dispatcher":"HL.Dispatcher(float)"},
+         {"modmask":64,"keycode":68,"description":"HoloNight managed: shell.clipboard [symbol]"},
+         {"modmask":64,"keycode":75,"description":"HoloNight managed: shell.sidebar"}]'
+else
+  echo '{"str":"caps:escape,grp:win_space_toggle"}'
+fi
+)sh");
+  ipc.close();
+  ASSERT_TRUE(ipc.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+  auto doc = C::readDocument(*C::resolveShortcutsPath().value);
+  C::ShortcutProfile profile;
+  profile.enabled = true;
+  profile.bindings["shell.clipboard"] = {"Super+v", "Super+F2"};
+  profile.approved.insert("Super+F2");
+  ASSERT_EQ(C::stageShortcuts(*doc.value, profile).result.status, C::SaveStatus::Success);
+  ShortcutEditModel model;
+  model.load();
+  auto issue = [&] {
+    for (const auto& row : model.rows())
+      if (row.toMap()["action"] == "shell.clipboard") return row.toMap()["issue"].toString();
+    return QString("missing");
+  };
+  EXPECT_EQ(issue(), "Super+v inactive (HL.Dispatcher(float))");
+  EXPECT_EQ(model.assign("shell.clipboard", "Super+v", "Super+V", false), "replace:a personal Hyprland shortcut");
+  EXPECT_FALSE(model.dirty());
+  EXPECT_EQ(*C::readShortcuts().value, profile);
+  EXPECT_FALSE(model.assign("shell.clipboard", "Super+v", "Super+space", true).isEmpty());
+  EXPECT_TRUE(model.assign("shell.clipboard", "Super+v", "Super+V", true).isEmpty());
+  EXPECT_TRUE(model.dirty());
+  EXPECT_TRUE(issue().isEmpty());
+  EXPECT_TRUE(model.assign("shell.sidebar", "", "Super+F9", false).isEmpty());
+}
+
+TEST_F(ShortcutTest, ExternalEditsAndFailedApply) {
+  ShortcutEditModel model;
+  model.load();
+  model.setManaged(true);
+  ASSERT_TRUE(model.command("", "Example", "echo 'a b'").isEmpty());
+  auto doc = C::readDocument(*C::resolveShortcutsPath().value);
+  C::ShortcutProfile other;
+  other.bindings["window.close"] = {};
+  ASSERT_EQ(C::stageShortcuts(*doc.value, other).result.status, C::SaveStatus::Success);
+  model.save();
+  EXPECT_TRUE(model.conflict());
+  EXPECT_TRUE(model.dirty());
+  model.resolve(true);
+  EXPECT_FALSE(model.conflict());
+  qputenv("HOLONIGHT_SESSION_RUN_DIR", dir.path().toUtf8());
+  QSignalSpy done(&model, &ShortcutEditModel::saved);
+  model.save();
+  ASSERT_TRUE(!done.empty() || done.wait(2000));
+  EXPECT_TRUE(model.dirty());
+  EXPECT_EQ(*C::readShortcuts().value, other);
+  model.resolve(false);
+  EXPECT_FALSE(model.dirty());
+  EXPECT_FALSE(model.managed());
+}
+void writeProfile(const C::ShortcutProfile& profile) {
+  auto doc = C::readDocument(*C::resolveShortcutsPath().value);
+  ASSERT_TRUE(doc);
+  ASSERT_EQ(C::stageShortcuts(*doc.value, profile).result.status, C::SaveStatus::Success);
+}
+
+QVariantMap field(const ShortcutEditModel& model, QString action, QString label) {
+  for (const auto& group : model.conflictRow()["changes"].toList()) {
+    if (group.toMap()["action"].toString() != action) continue;
+    for (const auto& item : group.toMap()["fields"].toList())
+      if (item.toMap()["label"] == label) return item.toMap();
+  }
+  return {};
+}
+
+TEST_F(ShortcutTest, ThreeNamesAndRepeatedExternalChanges) {
+  C::ShortcutProfile profile;
+  profile.bindings["custom.test"] = {"Super+F9", "Super+F10"};
+  profile.names["custom.test"] = "external";
+  profile.commands["custom.test"] = {"echo", "example"};
+  writeProfile(profile);
+  ShortcutEditModel model;
+  model.load();
+  ASSERT_TRUE(model.command("custom.test", "draft", "echo example").isEmpty());
+  profile.names["custom.test"] = "disk";
+  writeProfile(profile);
+  model.save();
+  ASSERT_TRUE(model.conflict());
+  auto changes = model.conflictRow()["changes"].toList();
+  ASSERT_EQ(changes.size(), 1);
+  EXPECT_EQ(changes.first().toMap()["name"], "external");
+  EXPECT_EQ(changes.first().toMap()["fields"].toList().size(), 1);
+  EXPECT_EQ(field(model, "custom.test", "Action name")["values"].toList(), (QVariantList{"external", "disk", "draft"}));
+  model.resolve(true);
+  EXPECT_TRUE(model.dirty());
+  model.remove("custom.test", "Super+F10");
+  profile.names["custom.test"] = "newer";
+  writeProfile(profile);
+  model.save();
+  EXPECT_EQ(field(model, "custom.test", "Action name")["values"].toList(), (QVariantList{"disk", "newer", "draft"}));
+  EXPECT_EQ(field(model, "custom.test", "Shortcuts")["values"].toList(),
+            (QVariantList{QStringList{"Super+F9", "Super+F10"}, QStringList{"Super+F9", "Super+F10"},
+                          QStringList{"Super+F9"}}));
+  profile.names["custom.test"] = "latest";
+  writeProfile(profile);
+  model.save();
+  EXPECT_EQ(field(model, "custom.test", "Action name")["values"].toList(), (QVariantList{"disk", "latest", "draft"}));
+  model.resolve(false);
+  EXPECT_FALSE(model.dirty());
+}
+
+TEST_F(ShortcutTest, ProfileFieldsAndActionIdentity) {
+  C::ShortcutProfile p;
+  p.bindings["window.close"] = {"Alt+F4"};
+  p.approved.insert("Alt+F4");
+  p.bindings["app.test"] = {};
+  p.applications["app.test"] = "one.desktop";
+  p.bindings["custom.first"] = {};
+  p.names["custom.first"] = "Example";
+  p.commands["custom.first"] = {"echo", "original"};
+  writeProfile(p);
+  ShortcutEditModel model;
+  model.load();
+  model.setManaged(true);
+  model.reset("window.close");
+  model.reset("custom.first");
+  p.bindings["window.close"] = {};
+  p.approved.clear();
+  p.applications["app.test"] = "two.desktop";
+  p.commands["custom.first"] = {"echo", "changed argument"};
+  p.bindings["custom.second"] = {};
+  p.names["custom.second"] = "Example";
+  p.commands["custom.second"] = {"echo"};
+  writeProfile(p);
+  model.save();
+  auto changes = model.conflictRow()["changes"].toList();
+  ASSERT_EQ(changes.size(), 5);
+  EXPECT_EQ(changes[2].toMap()["name"], "Example (custom.first)");
+  EXPECT_EQ(changes[3].toMap()["name"], "Example (custom.second)");
+  EXPECT_EQ(field(model, "", "Management")["values"].toList(), (QVariantList{"Off", "Off", "On"}));
+  EXPECT_EQ(field(model, "window.close", "Shortcuts")["values"].toList(),
+            (QVariantList{QStringList{"Alt+F4"}, "Disabled", "Use defaults"}));
+  auto approval = field(model, "window.close", "Replacement approval");
+  EXPECT_EQ(approval["combination"], "Alt+F4");
+  EXPECT_EQ(approval["values"].toList(), (QVariantList{"Approved", "Not approved", "Not approved"}));
+  EXPECT_EQ(field(model, "app.test", "Application")["values"].toList(),
+            (QVariantList{"one.desktop", "two.desktop", "one.desktop"}));
+  auto command = field(model, "custom.first", "Command");
+  EXPECT_EQ(command["values"].toList(), (QVariantList{"Unchanged", "Modified", "Removed"}));
+  EXPECT_EQ(command["commands"].toStringList().value(1), "'echo' 'changed argument'");
+  EXPECT_EQ(field(model, "custom.second", "Action")["values"].toList(),
+            (QVariantList{"Not present", "Present", "Not present"}));
+  EXPECT_EQ(field(model, "custom.second", "Command")["values"].toList().value(1), "Added");
+}
+
+TEST_F(ShortcutTest, FailedApplyPreservesNewerRevision) {
+  C::ShortcutProfile profile;
+  profile.bindings["custom.test"] = {"Super+F9", "Super+F10"};
+  profile.names["custom.test"] = "rollback";
+  profile.commands["custom.test"] = {"echo"};
+  writeProfile(profile);
+  const auto path = QString::fromStdString(C::resolveShortcutsPath().value->string());
+  QFile helper(dir.filePath("holonight-shortcut"));
+  ASSERT_TRUE(helper.open(QIODevice::WriteOnly));
+  helper.write(
+      "#!/bin/sh\n[ \"$1\" = apply ] || exit 1\n/bin/cp \"$XDG_CONFIG_HOME/newer\" "
+      "\"$XDG_CONFIG_HOME/holonight/shortcuts.toml\"\nexit 1\n");
+  helper.close();
+  ASSERT_TRUE(helper.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+  QFile baseline(path);
+  ASSERT_TRUE(baseline.open(QIODevice::ReadOnly));
+  const auto newer = baseline.readAll().replace("rollback", "newer");
+  QFile competing(dir.filePath("newer"));
+  ASSERT_TRUE(competing.open(QIODevice::WriteOnly));
+  competing.write(newer);
+  competing.close();
+  qputenv("HOLONIGHT_SESSION_RUN_DIR", dir.path().toUtf8());
+  ShortcutEditModel model;
+  model.load();
+  model.remove("custom.test", "Super+F10");
+  QSignalSpy done(&model, &ShortcutEditModel::saved);
+  model.save();
+  ASSERT_TRUE(!done.empty() || done.wait(2000));
+  EXPECT_TRUE(done.first().first().toString().contains("rollback refused"));
+  EXPECT_TRUE(model.conflict());
+  EXPECT_EQ(C::readShortcuts().value->names.at("custom.test"), "newer");
+  EXPECT_EQ(field(model, "custom.test", "Action name")["values"].toList(),
+            (QVariantList{"rollback", "newer", "rollback"}));
+  EXPECT_EQ(field(model, "custom.test", "Shortcuts")["values"].toList().value(2).toStringList(),
+            QStringList{"Super+F9"});
+}
+
+TEST_F(ShortcutTest, CommentOnlyRevisionStillShowsDraft) {
+  writeProfile({});
+  ShortcutEditModel model;
+  model.load();
+  model.setManaged(true);
+  QFile file(QString::fromStdString(C::resolveShortcutsPath().value->string()));
+  ASSERT_TRUE(file.open(QIODevice::Append));
+  file.write("\n# comment\n");
+  file.close();
+  model.save();
+  ASSERT_TRUE(model.conflict());
+  EXPECT_TRUE(model.conflictRow()["sameSettings"].toBool());
+  EXPECT_EQ(model.conflictRow()["changes"].toList().size(), 1);
+}
+TEST_F(ShortcutTest, PhysicalPositionIgnoresGroupShiftAndRepeat) {
+  ShortcutRecorder recorder;
+  QSignalSpy captured(&recorder, &ShortcutRecorder::captured), cancelled(&recorder, &ShortcutRecorder::cancelled);
+  recorder.start();
+  QKeyEvent repeat(QEvent::KeyPress, Qt::Key_A, Qt::ShiftModifier, 38, 65, 0, {}, true);
+  QCoreApplication::sendEvent(qGuiApp, &repeat);
+  EXPECT_TRUE(captured.isEmpty());
+  QKeyEvent key(QEvent::KeyPress, Qt::Key_Q, Qt::ShiftModifier, 38, 81, 0);
+  QCoreApplication::sendEvent(qGuiApp, &key);
+  ASSERT_EQ(captured.count(), 1);
+  EXPECT_EQ(captured.first().first().toString(), "Shift+a");
+  recorder.start();
+  QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+  QCoreApplication::sendEvent(qGuiApp, &escape);
+  EXPECT_EQ(cancelled.count(), 1);
+  QCoreApplication::sendEvent(qGuiApp, &key);
+  EXPECT_EQ(captured.count(), 1);
+}
+}  // namespace

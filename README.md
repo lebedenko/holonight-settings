@@ -6,9 +6,11 @@ The standalone Qt 6 settings application edits shared appearance and Shell prefe
 configuration schema; the toolkit-neutral Config library owns document editing and appearance compatibility.
 Each other application retains its own configuration and settings UI.
 
+See [Shortcuts](docs/sdd/keyboard-shortcuts.md) for profile editing and recording.
+
 ## Build
 
-Qt >=6.11 (Core, Gui, Quick, QML, D-Bus), CMake 3.25+, Ninja, libpulse and toml++ are required.
+Qt >=6.11 (Core, Gui, Quick, QML, D-Bus), CMake 3.25+, Ninja, libxkbcommon, xkbregistry, libpulse and toml++ are required.
 Install Python 3 and GTest >=1.14 CONFIG with GMock for verification. Prepare the sibling Config,
 System Services (with Audio), Qt (with Wayland) and Shell standalone configuration packages explicitly.
 

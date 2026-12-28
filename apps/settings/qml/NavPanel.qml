@@ -35,6 +35,7 @@ Item {
         {key: "audio",         label: qsTr("Audio"),         icon: "audio"},
         {key: "workspaces",    label: qsTr("Workspaces"),    icon: "workspaces"},
         {key: "keybindings",   label: qsTr("Keyboard"),   icon: "keybindings"},
+        {key: "shortcuts",     label: qsTr("Shortcuts"),  icon: "keybindings"},
         {key: "integrations",  label: qsTr("Integrations"),  icon: "integrations"},
         {key: "trash",         label: qsTr("Trash"),         icon: "trash"},
         {key: "advanced",      label: qsTr("Advanced"),      icon: "advanced"},

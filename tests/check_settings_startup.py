@@ -114,7 +114,7 @@ esac
 
     diagnostics = re.sub(r'MAPS_BEGIN\n.*?MAPS_END\n', '', trace, flags=re.S).splitlines()
     allowed_audio = 'holonight.audio.backend: PulseAudioBackend: pa_context_connect failed: Connection refused'
-    errors = [line for line in diagnostics if line and not line.startswith(('qt.qml.import:', 'PAGE ', 'ORIGIN '))
+    errors = [line for line in diagnostics if line and not re.fullmatch(r'SHORTCUT_SEARCH_US [0-9]+', line) and not line.startswith(('qt.qml.import:', 'PAGE ', 'ORIGIN '))
               and line not in (allowed_audio, 'This plugin does not support raise()', 'ACCEPTANCE_OK',
                                'SCROLL_APPEARANCE_OK')]
     assert not errors, 'Unexpected diagnostics:\n' + '\n'.join(errors)

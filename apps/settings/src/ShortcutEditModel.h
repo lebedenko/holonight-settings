@@ -38,6 +38,7 @@ class ShortcutEditModel : public QObject {
  signals:
   void changed();
   void saved(QString result);
+  void actionReady(QString id);
   void preview(QString text);
   void captured(QString text);
   void cancelled();

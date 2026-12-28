@@ -311,12 +311,17 @@ QVariantList ShortcutEditModel::rows() const {
     }
     if (!K::available(session_, id)) issues << tr("Unavailable in this session");
     auto combos = keys(id);
+    const bool unavailable = !issues.isEmpty();
+    const bool conflicting = std::ranges::any_of(combos, [&](const auto& combo) { return conflicts.contains(combo); });
     for (const auto& combo : combos)
       if (conflicts.contains(combo)) issues << tr("%1 inactive (%2)").arg(combo, title(conflicts[combo]));
     rows.append(QVariantMap{{"action", id},
                             {"name", name},
                             {"category", category(id)},
                             {"keys", combos},
+                            {"defaults", native_.keys(id)},
+                            {"unavailable", unavailable},
+                            {"conflicting", conflicting},
                             {"line", line},
                             {"issue", issues.join(" · ")},
                             {"removable", draft_.commands.contains(key) || draft_.applications.contains(key)},
@@ -398,16 +403,21 @@ QString ShortcutEditModel::command(QString id, QString name, QString line) {
   draft_.names[key] = name.trimmed().toStdString();
   draft_.bindings.try_emplace(key);
   emit changed();
+  emit actionReady(q(key));
   return {};
 }
 void ShortcutEditModel::addApplication(QString desktop) {
   if (!appNames_.contains(desktop)) return;
   for (const auto& [id, app] : draft_.applications)
-    if (q(app) == desktop) return;
+    if (q(app) == desktop) {
+      emit actionReady(q(id));
+      return;
+    }
   auto key = ("app." + QUuid::createUuid().toString(QUuid::WithoutBraces)).toStdString();
   draft_.applications[key] = desktop.toStdString();
   draft_.bindings.try_emplace(key);
   emit changed();
+  emit actionReady(q(key));
 }
 void ShortcutEditModel::save() {
   refresh();

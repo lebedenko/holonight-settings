@@ -21,6 +21,9 @@ Item {
     property ProfileModel profileModel
     property DisplayArrangementModel displays
     property WallpaperController wallpaperController: null
+    readonly property QtObject shortcutExpansion: QtObject {
+        property var groups: ({ shell: true, app: true })
+    }
     property bool ready: false
     property string displayedPage: ""
     property int displayedPageIndex: -1
@@ -73,8 +76,10 @@ Item {
             properties.saveCoordinator = root.saveCoordinator;
             properties.wallpaperController = root.wallpaperController;
         }
-        else if (pageKey === "shortcuts")
+        else if (pageKey === "shortcuts") {
             properties.editor = root.saveCoordinator.shortcuts;
+            properties.expansion = root.shortcutExpansion;
+        }
         else if (pageKey === "keybindings") {
             properties.editModel = root.shellModel;
             properties.keyboard = root.saveCoordinator.keyboard;
@@ -156,6 +161,16 @@ Item {
                 objectName: "settingsContentHeaderTitle"
                 title: root.currentPageTitle
                 dividerVisible: false
+                trailingContent: root.displayedPage === "shortcuts" ? resetButton : null
+                Component {
+                    id: resetButton
+                    Controls.Button {
+                        objectName: "resetShortcutProfile"
+                        text: qsTr("Reset profile")
+                        enabled: root.saveCoordinator.shortcuts.managed && !contentStack.busy
+                        onClicked: (contentStack.currentItem as ShortcutsPage).confirmReset()
+                    }
+                }
             }
         }
 

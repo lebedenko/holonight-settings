@@ -4,7 +4,6 @@ import HolonightSettings
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
-import "PreviewPanel"
 
 HnApplicationWindow {
     id: root
@@ -118,8 +117,9 @@ HnApplicationWindow {
 
     visible: true
     readonly property bool editingDisplays: currentPage === "displays" && displayModel.configurable
-    minimumWidth: editingDisplays ? 320 : 1244
-    minimumHeight: editingDisplays ? 200 : 480
+    required property size availableScreen
+    minimumWidth: editingDisplays ? 320 : Math.min(924, availableScreen.width)
+    minimumHeight: editingDisplays ? 200 : Math.min(480, availableScreen.height)
     function fitDisplays() {
         if (editingDisplays && visibility === Window.Windowed && !displayModel.previewing) {
             width = Math.min(width, screen.width)
@@ -129,8 +129,8 @@ HnApplicationWindow {
     onEditingDisplaysChanged: Qt.callLater(fitDisplays)
     readonly property size displaySize: Qt.size(screen.width, screen.height)
     onDisplaySizeChanged: Qt.callLater(fitDisplays)
-    width: 1244
-    height: 800
+    width: Math.min(1244, availableScreen.width)
+    height: Math.min(800, availableScreen.height)
     title: qsTr("HoloNight Settings")
 
     function requestPage(pageKey: string): void {
@@ -199,49 +199,22 @@ HnApplicationWindow {
                 text: qsTr("Back to Settings")
                 onClicked: root.currentPage = "appearance"
             }
-            RowLayout {
+            ContentStack {
+                onPageRequested: key => root.currentPage = key
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 0
-
-                ContentStack {
-                    onPageRequested: key => root.currentPage = key
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    appearanceModel: root.appearanceModel
-                    wallpaperController: root.wallpaperController
-                    sessionContext: root.sessionContext
-                    shellModel: root.shellModel
-                    saveCoordinator: root.saveCoordinator
-                    appearanceAdapter: root.appearanceAdapter
-                    bluetoothController: root.bluetoothController
-                    audioController: root.audioController
-                    profileModel: profile
-                    displays: displayModel
-                    currentPage: root.currentPage
-                    currentPageTitle: navPanel.currentPageTitle
-                }
-
-                HnSurfaceFrame {
-                    id: previewFrame
-                    objectName: "settingsPreviewFrame"
-                    visible: root.currentPage !== "bluetooth" && root.currentPage !== "displays"
-                             && root.currentPage !== "calendar"
-
-                    surfaceRole: HnSurfaceRole.Panel
-                    chamferedCornersOverride: HnCornerMask.TopLeft | HnCornerMask.BottomLeft
-                    fillColor: HoloniightPalette.surfaceRaised
-                    borderColor: HoloniightPalette.borderPassive
-                    Layout.preferredWidth: 320
-                    Layout.fillWidth: false
-                    Layout.fillHeight: true
-
-                    PreviewPanel {
-                        anchors.fill: parent
-                    }
-
-                }
-
+                appearanceModel: root.appearanceModel
+                wallpaperController: root.wallpaperController
+                sessionContext: root.sessionContext
+                shellModel: root.shellModel
+                saveCoordinator: root.saveCoordinator
+                appearanceAdapter: root.appearanceAdapter
+                bluetoothController: root.bluetoothController
+                audioController: root.audioController
+                profileModel: profile
+                displays: displayModel
+                currentPage: root.currentPage
+                currentPageTitle: navPanel.currentPageTitle
             }
 
             FooterBar {

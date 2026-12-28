@@ -19,6 +19,7 @@
 #include <QMetaObject>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScreen>
 
 #include <cstdlib>
 
@@ -99,6 +100,7 @@ void SettingsApplication::openSettings() {
   engine_ = std::make_unique<QQmlApplicationEngine>();
   configureEngine(engine_.get());
   engine_->setInitialProperties({
+      {QStringLiteral("availableScreen"), primaryScreen()->availableSize()},
       {QStringLiteral("sessionContext"), QVariant::fromValue(session_context_.get())},
       {QStringLiteral("appearanceModel"), QVariant::fromValue(appearance_model_.get())},
       {QStringLiteral("shellModel"), QVariant::fromValue(shell_model_.get())},

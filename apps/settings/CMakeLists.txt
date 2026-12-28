@@ -1,4 +1,5 @@
 set(SETTINGS_QML_FILES
+    qml/SettingsDialog.qml
     qml/SettingsWindow.qml
     qml/WallpaperWindow.qml
     qml/NavPanel.qml
@@ -11,6 +12,12 @@ set(SETTINGS_QML_FILES
     qml/ColorSchemeSwatchCard.qml
     qml/EdgeFadeOverlay.qml
     qml/KeyboardPage.qml
+    qml/ShortcutComparison.qml
+    qml/ShortcutDialogs.qml
+    qml/ShortcutKeys.qml
+    qml/ShortcutList.qml
+    qml/ShortcutRecording.qml
+    qml/ShortcutSheet.qml
     qml/ShortcutsPage.qml
     qml/ShortcutFormat.js
     qml/BarPage.qml
@@ -29,7 +36,6 @@ set(SETTINGS_QML_FILES
     qml/DisplaysPage.qml
     qml/TrashPage.qml
     qml/ProfilePage.qml
-    qml/PreviewPanel/PreviewPanel.qml
 )
 
 foreach(qml_file IN LISTS SETTINGS_QML_FILES)

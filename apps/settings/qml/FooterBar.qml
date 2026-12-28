@@ -4,7 +4,6 @@ import Holonight.Controls
 import Holonight.Core
 import HolonightSettings
 import QtQuick
-import "ShortcutFormat.js" as ShortcutFormat
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 
@@ -19,6 +18,7 @@ Rectangle {
     color: HoloniightPalette.surfaceRaised
 
     HnActionBar {
+        id: actions
         objectName: "footerActionBar"
         anchors.fill: parent
         anchors.leftMargin: 16
@@ -26,9 +26,14 @@ Rectangle {
         dividerVisible: false
 
         leadingContent: RowLayout {
-            spacing: 10
+            id: statusRow
+            readonly property real remaining: actions.width - ((actions.trailingItem as Item)?.implicitWidth ?? 0)
+                - 8 - shellIndicator.implicitWidth - versionLabel.implicitWidth
+            spacing: remaining < 40 && result.text ? 4 : 10
+            HoverHandler { id: hover }
 
             HnStatusIndicator {
+                id: shellIndicator
                 objectName: "shellStatusIndicator"
                 Layout.preferredHeight: 36
                 status: root.shellStatus.shellRunning ? HnStatusIndicator.Success : HnStatusIndicator.Warning
@@ -36,12 +41,19 @@ Rectangle {
             }
 
             HnLabel {
+                id: versionLabel
                 role: HnTypographyRole.Caption
                 rawText: qsTr("v%1").arg(root.appVersion)
             }
 
             HnLabel {
+                id: result
                 objectName: "saveResultText"
+                // Reserve the trailing actions before the shared bar distributes space.
+                Layout.maximumWidth: Math.max(0, statusRow.remaining - 2 * statusRow.spacing)
+                elide: Text.ElideRight
+                Controls.ToolTip.visible: truncated && hover.hovered
+                Controls.ToolTip.text: result.text
                 role: HnTypographyRole.Caption
                 rawText: root.saveCoordinator.resultText
             }
@@ -51,6 +63,7 @@ Rectangle {
             spacing: 8
 
             Controls.Button {
+                objectName: "reviewConflictsButton"
                 text: qsTr("Review conflicts")
                 visible: root.saveCoordinator.conflicts.length > 0
                 enabled: !root.saveCoordinator.isBusy
@@ -76,39 +89,17 @@ Rectangle {
         }
     }
 
-    Controls.Dialog {
+    SettingsDialog {
         id: errorDialog
         objectName: "conflictDialog"
-
-        property string errorMessage: ""
-
-        modal: true
-        width: 440
-        padding: 20
-        anchors.centerIn: Controls.Overlay.overlay
-
-        background: HnSurfaceFrame {
-            surfaceRole: HnSurfaceRole.Popup
-            fillColor: HoloniightPalette.surfaceRaised
-            borderColor: HoloniightPalette.borderFocus
-        }
-
-        header: Item {
-            implicitHeight: 56
-
-            HnLabel {
-                anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                verticalAlignment: Text.AlignVCenter
-                role: HnTypographyRole.Title
-                rawText: qsTr("External Change Detected")
-            }
-        }
+        title: qsTr("External Change Detected")
+        readonly property bool hasShortcuts: root.saveCoordinator.conflicts.some(row => row.changes !== undefined)
+        width: hasShortcuts ? Math.min(760, root.width - 48) : 440
+        onDismissClicked: root.saveCoordinator.cancelConflict()
 
         contentItem: Controls.ScrollView {
             id: conflictScroll
-            implicitHeight: Math.min(320, conflictContent.implicitHeight)
+            implicitHeight: Math.min(errorDialog.hasShortcuts ? (root.Window.window?.height ?? 800) - 208 : 320, conflictContent.implicitHeight)
             contentWidth: availableWidth
             contentHeight: conflictContent.implicitHeight
             function showControl(control: Item) {
@@ -147,78 +138,33 @@ Rectangle {
                             visible: conflictRow.shortcuts && conflictRow.modelData.sameSettings
                             rawText: qsTr("The file changed without changing shortcut settings.")
                         }
+                        Controls.Button {
+                            id: details
+                            visible: conflictRow.shortcuts
+                            checkable: true
+                            text: checked ? qsTr("Hide baseline") : qsTr("Show baseline")
+                            onActiveFocusChanged: if (activeFocus) conflictScroll.showControl(this)
+                            Connections {
+                                target: errorDialog
+                                function onAboutToHide() { details.checked = false; }
+                            }
+                        }
                         Repeater {
                             model: conflictRow.modelData.changes ?? []
-                            delegate: ColumnLayout {
-                                id: group
-                                required property var modelData
+                            delegate: ShortcutComparison {
                                 Layout.fillWidth: true
-                                Layout.topMargin: 8
-
-                                HnLabel {
-                                    Layout.fillWidth: true
-                                    visible: rawText.length > 0
-                                    role: HnTypographyRole.Subheading
-                                    wrapMode: Text.Wrap
-                                    rawText: group.modelData.name
-                                }
-                                Repeater {
-                                    model: group.modelData.fields
-                                    delegate: ColumnLayout {
-                                        id: field
-                                        required property var modelData
-                                        property bool revealed: false
-                                        Layout.fillWidth: true
-
-                                        Connections {
-                                            target: root.saveCoordinator
-                                            function onConflictsChanged() { field.revealed = false; }
-                                        }
-                                        Connections {
-                                            target: errorDialog
-                                            function onAboutToHide() { field.revealed = false; }
-                                        }
-                                        HnLabel {
-                                            Layout.fillWidth: true
-                                            wrapMode: Text.Wrap
-                                            role: HnTypographyRole.Subheading
-                                            function heading(spoken: bool): string {
-                                                const key = field.modelData.combination;
-                                                return field.modelData.label + (key ? " — " + ShortcutFormat.format([key], spoken) : "");
-                                            }
-                                            rawText: heading(false)
-                                            Accessible.name: heading(true)
-                                        }
-                                        Repeater {
-                                            model: [qsTr("Before"), qsTr("External"), qsTr("Pending")]
-                                            delegate: HnLabel {
-                                                required property int index
-                                                required property string modelData
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.Wrap
-                                                function comparison(spoken: bool): string {
-                                                    const value = field.revealed ? field.modelData.commands[index] : field.modelData.values[index];
-                                                    return modelData + ": " + (typeof value === "string" ? value : ShortcutFormat.format(value, spoken));
-                                                }
-                                                rawText: comparison(false)
-                                                Accessible.name: comparison(true)
-                                            }
-                                        }
-                                        Controls.Button {
-                                            onActiveFocusChanged: if (activeFocus) conflictScroll.showControl(this)
-                                            visible: field.modelData.commands !== undefined
-                                            text: field.revealed ? qsTr("Hide commands") : qsTr("Show commands")
-                                            onClicked: field.revealed = !field.revealed
-                                        }
-                                    }
-                                }
+                                baselineVisible: details.checked
+                                dialog: errorDialog
+                                coordinator: root.saveCoordinator
+                                onRevealControl: control => conflictScroll.showControl(control)
                             }
                         }
                         HnLabel {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             visible: conflictRow.shortcuts
-                            rawText: qsTr("Your choice applies to the entire shortcut profile.")
+                            color: HoloniightPalette.warning
+                            rawText: qsTr("This affects the entire shortcut profile. Keeping pending changes overwrites external edits on save. Accepting external changes discards your pending edits.")
                         }
                         RowLayout {
                             Controls.Button {
@@ -237,29 +183,6 @@ Rectangle {
             }
         }
 
-        footer: Item {
-            implicitHeight: 64
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                anchors.bottomMargin: 12
-                spacing: 8
-
-                Item {
-                    Layout.fillWidth: true
-                }
-
-                Controls.Button {
-                    text: qsTr("Cancel")
-                    onClicked: {
-                        root.saveCoordinator.cancelConflict();
-                        errorDialog.close();
-                    }
-                }
-            }
-        }
     }
 
     Connections {

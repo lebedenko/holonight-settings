@@ -6,7 +6,13 @@ The standalone Qt 6 settings application edits shared appearance and Shell prefe
 configuration schema; the toolkit-neutral Config library owns document editing and appearance compatibility.
 Each other application retains its own configuration and settings UI.
 
-See [Shortcuts](docs/sdd/keyboard-shortcuts.md) for profile editing and recording.
+In **Shortcuts**, search and filter even with management off. Enable management
+to edit a combination, double-click an action or use Enter. The row menu
+(Menu or Shift+F10) offers clearing, restoring defaults and removing custom
+actions. **Add shortcut** opens application and command choices. Changes stay
+in the draft until Save. On HoloNight Desktop and labwc, saving with management
+on replaces personal keybindings. Turn it off and save to restore them.
+See [Shortcuts](docs/sdd/keyboard-shortcuts.md) for recording and conflict handling.
 
 ## Notifications
 

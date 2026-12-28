@@ -59,6 +59,18 @@ with tempfile.TemporaryDirectory(prefix='uqc-settings-') as directory:
         env['QT_QUICK_CONTROLS_CONF'] = str(config)
 
     if args.acceptance:
+        # Profile uses named icons even when AccountsService is unavailable.
+        icons = root / 'data/icons'
+        icons.mkdir()
+        for name in ('go-next-symbolic', 'system-lock-screen-symbolic', 'avatar-default-symbolic'):
+            (icons / f'{name}.svg').write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>')
+        helper = root / 'empty-path/holonight-shortcut'
+        helper.write_text("""#!/bin/sh
+[ "$1" = applications ] || exit 1
+echo '[{"id":"test.desktop","name":"Test Application"},{"id":"sample.desktop","name":"Sample Editor"}]'
+""")
+        helper.chmod(0o700)
         adapter = root / 'empty-path/holonight-appearance-adapter'
         adapter.write_text("""#!/bin/sh
 case "$1" in

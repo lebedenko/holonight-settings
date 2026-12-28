@@ -48,7 +48,11 @@ TEST_F(ShortcutTest, OpenTerminalIsRestorable) {
   EXPECT_EQ(terminal()["keys"].toStringList(), (QStringList{"Super+t", "Ctrl+t"}));
   model.remove("app.terminal", "");
   EXPECT_TRUE(terminal()["keys"].toStringList().isEmpty());
+  EXPECT_EQ(terminal()["defaults"].toStringList(), QStringList{"Super+Return"});
+  EXPECT_TRUE(terminal()["overridden"].toBool());
+  EXPECT_FALSE(terminal()["conflicting"].toBool());
   model.reset("app.terminal");
+  EXPECT_FALSE(terminal()["overridden"].toBool());
   EXPECT_EQ(terminal()["keys"].toStringList(), QStringList{"Super+Return"});
 }
 TEST_F(ShortcutTest, AlternativesApprovalAndReset) {
@@ -106,19 +110,23 @@ fi
   ASSERT_EQ(C::stageShortcuts(*doc.value, profile).result.status, C::SaveStatus::Success);
   ShortcutEditModel model;
   model.load();
-  auto issue = [&] {
+  auto issue = [&](bool conflicting) {
     for (const auto& row : model.rows())
-      if (row.toMap()["action"] == "shell.clipboard") return row.toMap()["issue"].toString();
+      if (row.toMap()["action"] == "shell.clipboard") {
+        EXPECT_EQ(row.toMap()["conflicting"].toBool(), conflicting);
+        EXPECT_FALSE(row.toMap()["unavailable"].toBool());
+        return row.toMap()["issue"].toString();
+      }
     return QString("missing");
   };
-  EXPECT_EQ(issue(), "Super+v inactive (HL.Dispatcher(float))");
+  EXPECT_EQ(issue(true), "Super+v inactive (HL.Dispatcher(float))");
   EXPECT_EQ(model.assign("shell.clipboard", "Super+v", "Super+V", false), "replace:a personal Hyprland shortcut");
   EXPECT_FALSE(model.dirty());
   EXPECT_EQ(*C::readShortcuts().value, profile);
   EXPECT_FALSE(model.assign("shell.clipboard", "Super+v", "Super+space", true).isEmpty());
   EXPECT_TRUE(model.assign("shell.clipboard", "Super+v", "Super+V", true).isEmpty());
   EXPECT_TRUE(model.dirty());
-  EXPECT_TRUE(issue().isEmpty());
+  EXPECT_TRUE(issue(false).isEmpty());
   EXPECT_TRUE(model.assign("shell.sidebar", "", "Super+F9", false).isEmpty());
 }
 

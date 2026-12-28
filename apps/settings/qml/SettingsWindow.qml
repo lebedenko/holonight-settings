@@ -226,6 +226,7 @@ HnApplicationWindow {
                     id: previewFrame
                     objectName: "settingsPreviewFrame"
                     visible: root.currentPage !== "bluetooth" && root.currentPage !== "displays"
+                             && root.currentPage !== "calendar"
 
                     surfaceRole: HnSurfaceRole.Panel
                     chamferedCornersOverride: HnCornerMask.TopLeft | HnCornerMask.BottomLeft

@@ -140,6 +140,71 @@ void shortcutLabel(QObject* root, const char* name, const QString& text, const Q
   throw std::runtime_error(name);
 }
 
+void verifyCalendar(QQuickWindow* window) {
+  require(QTest::qWaitForWindowExposed(window), "Settings window was not exposed");
+  auto* coordinator = objectProperty(window, "saveCoordinator");
+  auto* model = objectProperty(coordinator, "calendar");
+  set(window, "currentPage", "calendar");
+  QTest::qWait(500);
+  require(named(window, "noCalendars")->property("visible").toBool(), "Calendar empty state");
+  auto* week = named(window, "calendarWeekStart");
+  require(week->property("currentIndex").toInt() == 0, "Week default");
+  require(QMetaObject::invokeMethod(week, "activated", Q_ARG(int, 1)), "Select Sunday");
+  require(coordinator->property("isDirty").toBool(), "No week edit");
+  invoke(coordinator, "save");
+  require(!coordinator->property("isDirty").toBool(), "Week save failed");
+  QFile file(qEnvironmentVariable("XDG_CONFIG_HOME") + "/holonight/config.toml");
+  require(file.open(QIODevice::Append), "Calendar fixture");
+  file.write(
+      "[calendar.ics.holidays]\nlabel='Public holidays'\nurl='https://example.org/private'\n"
+      "[calendar.caldav.work]\nurl='https://dav.example.org'\nusername='fixture'\ninclude=['Team']\n");
+  file.close();
+  require(QTest::qWaitFor([&] { return model->property("accounts").toList().size() == 2; }), "Calendar live reload");
+  require(model->property("statuses").toMap().isEmpty(), "Expected Shell to be absent");
+  auto capture = [&](QString name) {
+    QTest::qWait(300);
+    const auto image = window->grabWindow();
+    require(!image.isNull(), "Calendar failed to render");
+    if (qEnvironmentVariableIsSet("HOLONIGHT_CALENDAR_RENDER"))
+      require(image.save(qEnvironmentVariable("HOLONIGHT_CALENDAR_RENDER") + "/" + name + ".png"),
+              "Save calendar evidence");
+  };
+  capture("dark");
+  QFile scheme(qEnvironmentVariable("HOLONIGHT_APPEARANCE_FILE"));
+  require(scheme.open(QIODevice::WriteOnly), "Light calendar scheme");
+  scheme.write("version=2\n[theme]\nscheme='holonight-light'\n");
+  scheme.close();
+  QTest::qWait(500);
+  capture("light");
+  auto* dialog = named(window, "calendarEditor");
+  require(QMetaObject::invokeMethod(dialog, "begin", Q_ARG(QString, "caldav:work"), Q_ARG(bool, true)),
+          "Calendar editor");
+  capture("editor");
+  require(dialog->property("opened").toBool(), "Editor did not open");
+  const QStringList discovered{"Team", "Personal"};
+  require(QMetaObject::invokeMethod(model, "tested", Q_ARG(QString, QString{}), Q_ARG(QStringList, discovered)),
+          "Discovery response");
+  require(dialog->property("names").value<QJSValue>().toVariant().toStringList().size() == 2 ||
+              dialog->property("names").toStringList().size() == 2,
+          "Missing discovered calendars");
+  set(dialog, "selected", QStringList{});
+  require(!named(window, "applyCalendar")->property("enabled").toBool(), "Empty selection allowed");
+  set(dialog, "selected", QStringList{"Personal"});
+  set(named(window, "calendarName"), "text", "Updated");
+  invoke(named(window, "applyCalendar"), "click");
+  require(coordinator->property("isDirty").toBool(), "Calendar editor did not stage changes");
+  require(model->property("accounts").toList().first().toMap()["include"].toStringList() == QStringList{"Personal"},
+          "Calendar selection not staged");
+  invoke(coordinator, "discard");
+  require(QTest::qWaitFor(
+              [&] { return !coordinator->property("isDirty").toBool() && !coordinator->property("isBusy").toBool(); }),
+          "Discard calendar changes");
+  require(model->property("accounts").toList().first().toMap()["label"].toString() == "work", "Calendar discard");
+  QFile mappings("/proc/self/maps");
+  require(mappings.open(QIODevice::ReadOnly), "Cannot inspect mappings");
+  QTextStream(stdout) << "PAGE calendar\nMAPS_BEGIN\n" << mappings.readAll() << "MAPS_END\nACCEPTANCE_OK\n";
+}
+
 void verifyWeather(QQuickWindow* window) {
   require(QTest::qWaitForWindowExposed(window), "Settings window was not exposed");
   auto* shell = objectProperty(window, "shellModel");
@@ -981,6 +1046,8 @@ int main(int argc, char* argv[]) {
       verifyDisplays(window);
     } else if (qEnvironmentVariableIsSet("HOLONIGHT_WEATHER_ACCEPTANCE")) {
       verifyWeather(window);
+    } else if (qEnvironmentVariableIsSet("HOLONIGHT_CALENDAR_ACCEPTANCE")) {
+      verifyCalendar(window);
     } else {
       verify(window);
     }

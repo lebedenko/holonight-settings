@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CalendarEditModel.h"
 #include "KeyboardLayoutEditModel.h"
 #include "LabwcTitlebarModel.h"
 #include "ShortcutEditModel.h"
@@ -21,6 +22,7 @@ class SettingsSaveCoordinator : public QObject {
   Q_OBJECT
   QML_ELEMENT
   QML_UNCREATABLE("SettingsSaveCoordinator is created by SettingsApplication")
+  Q_PROPERTY(CalendarEditModel* calendar READ calendar CONSTANT)
   Q_PROPERTY(KeyboardLayoutEditModel* keyboard READ keyboard CONSTANT)
   Q_PROPERTY(ShortcutEditModel* shortcuts READ shortcuts CONSTANT)
   Q_PROPERTY(LabwcTitlebarModel* titlebar READ titlebar CONSTANT)
@@ -35,6 +37,7 @@ class SettingsSaveCoordinator : public QObject {
   SettingsSaveCoordinator(AppearanceEditModel* appearance, AppearanceFileService* appearance_files,
                           ShellSettingsEditModel* shell, ShellConfigFileService* shell_files,
                           AppearanceAdapterClient* adapter = nullptr, QObject* parent = nullptr);
+  CalendarEditModel* calendar() const;
   KeyboardLayoutEditModel* keyboard() { return &keyboard_; }
   ShortcutEditModel* shortcuts() { return &shortcuts_; }
   LabwcTitlebarModel* titlebar() { return &titlebar_; }

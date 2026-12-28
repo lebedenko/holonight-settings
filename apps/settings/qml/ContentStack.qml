@@ -37,6 +37,8 @@ Item {
             return Qt.resolvedUrl("ShortcutsPage.qml");
         case "bar":
             return Qt.resolvedUrl("BarPage.qml");
+        case "calendar":
+            return Qt.resolvedUrl("CalendarPage.qml");
         case "weather":
             return Qt.resolvedUrl("WeatherPage.qml");
         case "integrations":
@@ -85,6 +87,10 @@ Item {
         } else if (pageKey === "audio")
             properties.audioController = root.audioController;
 
+        if (pageKey === "calendar") {
+            properties.editModel = root.shellModel;
+            properties.calendar = root.saveCoordinator.calendar;
+        }
         if (pageKey === "displays")
             properties.arrangement = root.displays;
 

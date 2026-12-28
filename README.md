@@ -10,9 +10,9 @@ See [Shortcuts](docs/sdd/keyboard-shortcuts.md) for profile editing and recordin
 
 ## Build
 
-Qt >=6.11 (Core, Gui, Quick, QML, D-Bus), CMake 3.25+, Ninja, libxkbcommon, xkbregistry, libpulse and toml++ are required.
+Qt >=6.11 (Core, Gui, Quick, QML, D-Bus), CMake 3.25+, Ninja, libxkbcommon, xkbregistry, libpulse, libsecret and toml++ are required.
 Install Python 3 and GTest >=1.14 CONFIG with GMock for verification. Prepare the sibling Config,
-System Services (with Audio), Qt (with Wayland) and Shell standalone configuration packages explicitly.
+System Services (with Audio), Qt (with Wayland) and Shell standalone configuration and calendar client packages explicitly.
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for current native and container commands.
 
@@ -36,6 +36,21 @@ its dependencies into the configured prefix, run `tests/check_settings_startup.p
 and `lib/qt6/qml` in `default`, `environment`, `command-line`, and `configuration` modes.
 Install at the configure-time prefix: the D-Bus activation service records that exact executable path.
 See the [UQC-103 verification record](docs/sdd/unified-qtquick-controls/IMPLEMENTATION.md).
+
+## Calendar
+
+Choose Monday (default) or Sunday as the first weekday. Use **Add calendar** to
+test an HTTPS or webcal subscription, or connect a CalDAV account over HTTPS.
+Choose at least one discovered calendar. If discovery is unavailable, Advanced
+accepts exact names, one per line. A blank include list means all calendars,
+then exclusions apply.
+
+Use the account menu to edit, sync or remove a source. **Done** stages an edit.
+**Save** writes changes and stores new passwords in the system keyring.
+Leave the password blank to keep it on the same server. Changing the server
+origin requires a new password. **Discard Changes** reloads saved accounts.
+Removing a source leaves the remote events intact. When Shell is stopped,
+editing remains available and sync status and actions are unavailable.
 
 ## Configuration editing
 

@@ -18,6 +18,8 @@ SettingsSaveCoordinator::SettingsSaveCoordinator(AppearanceEditModel* appearance
       shell_(shell),
       shell_files_(shell_files),
       adapter_(adapter) {
+  connect(calendar(), &CalendarEditModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
+  connect(calendar(), &CalendarEditModel::changed, this, &SettingsSaveCoordinator::conflictsChanged);
   connect(&keyboard_, &KeyboardLayoutEditModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
   connect(&shortcuts_, &ShortcutEditModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
   connect(&shortcuts_, &ShortcutEditModel::changed, this, &SettingsSaveCoordinator::conflictsChanged);
@@ -92,9 +94,10 @@ void SettingsSaveCoordinator::initializeTrash() {
   connect(trash_, &TrashSettingsModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
 }
 
+CalendarEditModel* SettingsSaveCoordinator::calendar() const { return shell_files_->calendar(); }
 bool SettingsSaveCoordinator::isDirty() const {
-  return shortcuts_.dirty() || keyboard_.dirty() || titlebar_.dirty() || appearance_->isDirty() || shell_->isDirty() ||
-         (trash_ != nullptr && trash_->isDirty());
+  return calendar()->dirty() || shortcuts_.dirty() || keyboard_.dirty() || titlebar_.dirty() ||
+         appearance_->isDirty() || shell_->isDirty() || (trash_ != nullptr && trash_->isDirty());
 }
 void SettingsSaveCoordinator::setBusy(bool value) {
   if (busy_ == value) {
@@ -145,7 +148,7 @@ void SettingsSaveCoordinator::save() {
       outcomes_ << QStringLiteral("Appearance: ") + appearance_files_->error();
     }
   }
-  if (shell_->isDirty()) {
+  if (shell_->isDirty() || calendar()->dirty()) {
     const auto result = shell_files_->save();
     if (result == ShellConfigFileService::SaveResult::Success) {
       ++succeeded_;
@@ -252,6 +255,7 @@ QVariantList SettingsSaveCoordinator::conflicts() const {
       result.push_back(row);
     }
   }
+  result.append(calendar()->conflicts());
   if (shortcuts_.conflict()) result.append(shortcuts_.conflictRow());
   if (keyboard_.conflict()) result.append(keyboard_.conflictRow());
   if (titlebar_.conflict()) result.append(titlebar_.conflictRow());
@@ -259,6 +263,11 @@ QVariantList SettingsSaveCoordinator::conflicts() const {
 }
 void SettingsSaveCoordinator::resolveConflict(const QString& domain, const QString& property, bool keepPending) {
   if (busy_) {
+    return;
+  }
+  if (domain == "Calendar") {
+    calendar()->resolve(property, keepPending);
+    if (conflicts().isEmpty()) setConflict({});
     return;
   }
   if (domain == "Shortcuts") {

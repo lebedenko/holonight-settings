@@ -17,6 +17,7 @@ Config::DocumentSchema preferencesSchema() {
 std::vector<DocumentEditSession::Field> shellFields() {
   using Field = DocumentEditSession::Field;
   std::vector<Field> result{
+      Field{.property = "calendarWeekStart", .key = {"calendar", "week_start_day"}, .label = {}},
       Field{.property = "barOrder", .key = {"bar", "order"}, .label = {}},
       Field{.property = "statusOrder", .key = {"bar", "statuses", "order"}, .label = {}},
       Field{.property = "statusPackageUpdatesEnabled",
@@ -133,6 +134,8 @@ ShellConfigFileService::ShellConfigFileService(ShellSettingsEditModel* model, QS
                                                     decoded.diagnostics);
       },
       false);
+  QObject::connect(document_.get(), &DocumentEditSession::reloaded, &calendar_,
+                   [this](bool discard) { calendar_.read(document_->snapshot(), discard); });
   model_->attachDocument(document_.get());
 }
 bool ShellConfigFileService::load() {
@@ -145,10 +148,19 @@ ShellConfigFileService::SaveResult ShellConfigFileService::save() {
     error_ = document_->diagnostics();
     return SaveResult::Error;
   }
-  const auto result = Config::saveDocument(path_.toStdString(), document_->edits(), preferencesSchema());
+  const bool calendarChanged = calendar_.dirty();
+  if (!calendar_.conflicts().isEmpty()) {
+    error_ = QObject::tr("Calendar accounts changed on disk.");
+    return SaveResult::Conflict;
+  }
+  const auto result = calendarChanged
+                          ? calendar_.save(path_, document_->edits(), preferencesSchema())
+                          : Config::saveDocument(path_.toStdString(), document_->edits(), preferencesSchema());
   if (result.status != Config::SaveStatus::Success) {
     document_->report(result);
     error_ = document_->diagnostics();
+    if (calendarChanged && result.status == Config::SaveStatus::StorageFailure && result.diagnostics.empty())
+      error_ = QObject::tr("Could not save calendars. Check the keyring and file permissions.");
     return result.status == Config::SaveStatus::Conflict ? SaveResult::Conflict : SaveResult::Error;
   }
   document_->accept(*result.snapshot);

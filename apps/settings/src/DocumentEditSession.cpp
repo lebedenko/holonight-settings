@@ -127,6 +127,7 @@ bool DocumentEditSession::reload(bool discard) {
     reconcile();
   }
   show();
+  emit reloaded(discard);
   notify();
   return true;
 }

@@ -32,6 +32,7 @@ class DocumentEditSession : public QObject {
                       Projection projection, bool appearance);
   [[nodiscard]] static QVariantMap properties(const QObject& model, const std::vector<Field>& fields);
   [[nodiscard]] bool reload(bool discard = false);
+  [[nodiscard]] const HoloNight::Config::DocumentSnapshot& snapshot() const { return snapshot_; }
   [[nodiscard]] bool dirty() const;
   [[nodiscard]] bool blocked() const { return blocked_; }
   [[nodiscard]] QString diagnostics() const { return diagnostics_; }
@@ -47,6 +48,7 @@ class DocumentEditSession : public QObject {
   Q_INVOKABLE void reset(const QString& property);
   Q_INVOKABLE void resolve(const QString& property, bool keepPending);
  Q_SIGNALS:
+  void reloaded(bool discard);
   void stateChanged();
   void dirtyChanged();
  private Q_SLOTS:

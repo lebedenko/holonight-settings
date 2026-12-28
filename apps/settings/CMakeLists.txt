@@ -14,6 +14,7 @@ set(SETTINGS_QML_FILES
     qml/ShortcutsPage.qml
     qml/ShortcutFormat.js
     qml/BarPage.qml
+    qml/CalendarPage.qml
     qml/WeatherPage.qml
     qml/IntegrationsPage.qml
     qml/BluetoothPage.qml
@@ -70,6 +71,8 @@ function(add_settings_application target main_source)
           src/DocumentEditSession.cpp
           src/AppearanceEditModel.h
           src/AppearanceEditModel.cpp
+          src/CalendarEditModel.cpp
+          src/CalendarEditModel.h
           src/WeatherLocationSearch.h
           src/WeatherLocationSearch.cpp
           src/ShellSettingsEditModel.h
@@ -135,7 +138,7 @@ function(add_settings_application target main_source)
   target_link_libraries(${target} PRIVATE
       Holonight::Trash
       HoloNight::Config
-      HoloNightShellConfig::Config
+      HoloNightShellConfig::Config HoloNightCalendar::Client
       HoloNightSystem::Compositor PkgConfig::XKBREGISTRY shortcut_recorder
       HoloNightSystem::Bluetooth
       HoloNightSystem::Audio

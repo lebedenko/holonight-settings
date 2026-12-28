@@ -1,7 +1,7 @@
 [
   {
     "name": "holonight-config",
-    "revision": "6d84bb537f4a82dccedc06c091b0acb0ce50c0f9"
+    "revision": "a6c5fe970a7a7315f28506940bf137f3bf4e924d"
   },
   {
     "name": "holonight-system-services",
@@ -13,7 +13,7 @@
   },
   {
     "name": "holonight-shell",
-    "revision": "abb66e6fdf613b3d3429833c9701e0393a5a5101",
+    "revision": "574e9bc0bae319faffa877d15bfc4ef0ee338b6b",
     "subdirectory": "libs/holonight-shell-config"
   },
   {

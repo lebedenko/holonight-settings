@@ -80,6 +80,16 @@ bool ShellSettingsEditModel::windowOverviewAccess() const { return current_.task
 bool ShellSettingsEditModel::desktopMenuEnabled() const { return current_.taskbar.desktop_menu; }
 int ShellSettingsEditModel::workspaceCount() const { return current_.bar_workspaces.count; }
 int ShellSettingsEditModel::trayMaxItems() const { return current_.bar_system_tray.max_items; }
+QString ShellSettingsEditModel::calendarWeekStart() const {
+  return current_.calendar.week_start_day == HoloNight::ShellConfig::WeekStartDay::Sunday ? "Sun" : "Mon";
+}
+void ShellSettingsEditModel::setcalendarWeekStart(QString day) {
+  if (day == calendarWeekStart() || (day != "Mon" && day != "Sun")) return;
+  const bool dirty = isDirty();
+  using Day = HoloNight::ShellConfig::WeekStartDay;
+  current_.calendar.week_start_day = day == "Sun" ? Day::Sunday : Day::Monday;
+  changed(&ShellSettingsEditModel::calendarWeekStartChanged, dirty);
+}
 QString ShellSettingsEditModel::weatherProvider() const { return current_.weather.provider; }
 QString ShellSettingsEditModel::weatherLocationSource() const { return current_.weather.location_source; }
 QString ShellSettingsEditModel::weatherApiKey() const { return current_.weather.api_key; }
@@ -200,6 +210,7 @@ void ShellSettingsEditModel::load(const HoloNight::ShellConfig::ProductConfig& v
   emit desktopMenuEnabledChanged();
   emit workspaceCountChanged();
   emit trayMaxItemsChanged();
+  emit calendarWeekStartChanged();
   emit weatherProviderChanged();
   emit weatherLocationSourceChanged();
   emit weatherApiKeyChanged();

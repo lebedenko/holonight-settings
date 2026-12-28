@@ -7,6 +7,7 @@
 #include "ShellSettingsEditModel.h"
 
 #include <QFile>
+#include <QJsonDocument>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -590,4 +591,98 @@ TEST(ConfigurationDocuments, BarLayoutPreservesHiddenSlotsAndSupportsResetAndCon
   write(path, "[bar]\norder=['player']\n");
   EXPECT_EQ(files.save(), ShellConfigFileService::SaveResult::Conflict);
   EXPECT_EQ(read(path), "[bar]\norder=['player']\n");
+}
+
+TEST(ConfigurationDocuments, CalendarPreservesStableIdsFiltersAndSensitiveValues) {
+  QTemporaryDir dir;
+  auto path = dir.filePath("preferences.toml");
+  const auto bytes = QByteArray(
+      "# "
+      "source\n[calendar.caldav.work]\nurl='https://example.org/"
+      "private'\nusername='user'\npassword_keyring_key='manual-ref'\ninclude=['Personal'] # keep\nexclude=['Team']\n");
+  write(path, bytes);
+  ShellSettingsEditModel shell;
+  ShellConfigFileService files(&shell, path);
+  ASSERT_TRUE(files.load());
+  auto* calendar = files.calendar();
+  auto fields = calendar->editor("caldav:work");
+  EXPECT_FALSE(fields.contains("password_keyring_key"));
+  EXPECT_FALSE(calendar->accounts().first().toMap().contains("url"));
+  fields["label"] = "New label";
+  ASSERT_TRUE(calendar->apply("caldav:work", fields).isEmpty());
+  shell.setcalendarWeekStart("Sun");
+  EXPECT_EQ(files.save(), ShellConfigFileService::SaveResult::Success);
+  EXPECT_TRUE(read(path).contains("[calendar.caldav.work]"));
+  EXPECT_TRUE(read(path).contains("include=['Personal'] # keep\nexclude=['Team']"));
+  EXPECT_TRUE(read(path).contains("manual-ref"));
+  fields["url"] = "https://other.example";
+  EXPECT_FALSE(calendar->apply("caldav:work", fields).isEmpty());
+  calendar->remove("caldav:work");
+  write(path, read(path) + "\n[calendar.ics.extra]\nurl='https://other.example'\n");
+  ASSERT_EQ(files.save(), ShellConfigFileService::SaveResult::Success);
+  EXPECT_FALSE(read(path).contains("calendar.caldav"));
+  EXPECT_TRUE(read(path).contains("calendar.ics.extra"));
+  calendar->remove("ics:extra");
+  ASSERT_TRUE(files.load());
+  EXPECT_FALSE(calendar->dirty());
+  EXPECT_EQ(calendar->accounts().size(), 1);
+  EXPECT_EQ(shell.calendarWeekStart(), "Sun");
+}
+
+TEST(ConfigurationDocuments, CalendarNormalizesSubscriptionsAndRedactsConflicts) {
+  QTemporaryDir dir;
+  auto path = dir.filePath("preferences.toml");
+  ShellSettingsEditModel shell;
+  ShellConfigFileService files(&shell, path);
+  ASSERT_TRUE(files.load());
+  auto* calendar = files.calendar();
+  EXPECT_FALSE(calendar->apply("", {{"url", "file:///tmp/test"}, {"label", "Test"}}).isEmpty());
+  ASSERT_TRUE(calendar->apply("", {{"url", "webcal://example.org/a?token=secret"}, {"label", "Test"}}).isEmpty());
+  ASSERT_EQ(files.save(), ShellConfigFileService::SaveResult::Success);
+  EXPECT_TRUE(read(path).contains("https://example.org/a?token=secret"));
+  const auto key = calendar->accounts().first().toMap()["key"].toString();
+  calendar->remove(key);
+  write(path, read(path).replace("secret", "external"));
+  EXPECT_EQ(files.save(), ShellConfigFileService::SaveResult::Conflict);
+  ASSERT_EQ(calendar->conflicts().size(), 1);
+  EXPECT_FALSE(QJsonDocument::fromVariant(calendar->conflicts()).toJson().contains("token"));
+  calendar->resolve(key, false);
+  EXPECT_FALSE(calendar->dirty());
+}
+
+TEST(ConfigurationDocuments, CalendarStagesCredentialsOnlyForSaveAndCleansUpOnFailure) {
+  namespace C = HoloNight::Config;
+  QTemporaryDir dir;
+  auto path = dir.filePath("preferences.toml");
+  bool available = false;
+  QStringList stored, cleared;
+  CalendarEditModel model({[&](const QString& ref, const QString&) {
+                             if (available) stored << ref;
+                             return available;
+                           },
+                           [&](const QString& ref) {
+                             cleared << ref;
+                             return true;
+                           }});
+  QVariantMap fields{{"dav", true},        {"label", "Work"},       {"url", "https://example.org"},
+                     {"username", "user"}, {"password", "fixture"}, {"names", QStringList{"Personal", "Team"}}};
+  EXPECT_FALSE(model.apply("", fields).isEmpty());
+  fields["include"] = QStringList{"Team"};
+  ASSERT_TRUE(model.apply("", fields).isEmpty());
+  EXPECT_TRUE(stored.empty());
+  EXPECT_EQ(model.save(path, {}, {}).status, C::SaveStatus::StorageFailure);
+  EXPECT_FALSE(QFile::exists(path));
+  available = true;
+  write(path, "invalid [");
+  EXPECT_NE(model.save(path, {}, {}).status, C::SaveStatus::Success);
+  EXPECT_EQ(stored, cleared);
+  write(path, "");
+  ASSERT_EQ(model.save(path, {}, {}).status, C::SaveStatus::Success);
+  EXPECT_NE(stored.first(), stored.last());
+  EXPECT_FALSE(read(path).contains("fixture"));
+  EXPECT_TRUE(read(path).contains(stored.last().toUtf8()));
+  model.remove(model.accounts().first().toMap()["key"].toString());
+  EXPECT_NE(stored, cleared);
+  ASSERT_EQ(model.save(path, {}, {}).status, C::SaveStatus::Success);
+  EXPECT_EQ(stored, cleared);
 }

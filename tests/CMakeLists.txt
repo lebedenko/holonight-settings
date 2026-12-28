@@ -16,6 +16,7 @@ if(BUILD_APP)
     main.cpp
     test_display_arrangement.cpp
     ../apps/settings/src/DisplayArrangementModel.cpp
+    ../apps/settings/src/CalendarEditModel.cpp
     test_weather_location_search.cpp
     ../apps/settings/src/WeatherLocationSearch.cpp
     test_settings_session_context.cpp
@@ -64,7 +65,7 @@ if(BUILD_APP)
   endforeach()
   target_include_directories(test_holonight_settings PRIVATE ${CMAKE_SOURCE_DIR}/apps/settings/src)
   target_link_libraries(test_holonight_settings PRIVATE
-    Holonight::Trash HoloNightSystem::Compositor PkgConfig::XKBREGISTRY shortcut_recorder HoloNight::Config HoloNightShellConfig::Config HolonightQt::Appearance HolonightQt::Theme
+    Holonight::Trash HoloNightSystem::Compositor PkgConfig::XKBREGISTRY shortcut_recorder HoloNight::Config HoloNightShellConfig::Config HoloNightCalendar::Client HolonightQt::Appearance HolonightQt::Theme
     GTest::gtest GTest::gmock Qt6::Gui Qt6::DBus
     Qt6::Qml Qt6::Quick Qt6::Test Qt6::Network)
 endif()
@@ -160,6 +161,10 @@ if(BUILD_APP)
 endif()
 
 if(BUILD_APP)
+  add_test(NAME settings_calendar_save_reload
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_settings_startup.py
+      $<TARGET_FILE:settings_controls_acceptance> ${SETTINGS_DEPENDENCY_QML_DIR} default --acceptance --calendar)
+  set_tests_properties(settings_calendar_save_reload PROPERTIES TIMEOUT 45)
   add_test(NAME settings_weather_save_reload
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_settings_startup.py
       $<TARGET_FILE:settings_controls_acceptance> ${SETTINGS_DEPENDENCY_QML_DIR} default --acceptance --weather)

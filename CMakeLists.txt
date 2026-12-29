@@ -38,6 +38,7 @@ find_package(HoloNightShellConfig 0.2 REQUIRED)
 find_package(HoloNightSystemServices REQUIRED COMPONENTS Audio Bluetooth Compositor)
 
 if(BUILD_APP OR BUILD_TESTS)
+  find_package(HolonightSearch CONFIG REQUIRED)
   find_package(HolonightQt REQUIRED)
   get_filename_component(_holonight_lib_dir "${HolonightQt_DIR}/../.." ABSOLUTE)
   set(SETTINGS_DEPENDENCY_QML_DIR "${_holonight_lib_dir}/qt6/qml" CACHE PATH

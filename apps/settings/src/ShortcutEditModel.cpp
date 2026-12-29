@@ -7,11 +7,13 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QSet>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUuid>
 
 #include <array>
+#include <holonight/search/index.h>
 #include <holonight_system/compositor/CompositorFactory.h>
 #include <holonight_system/compositor/KeyboardShortcuts.h>
 namespace C = HoloNight::Config;
@@ -472,6 +474,44 @@ QVariantList ShortcutEditModel::rows() const {
         {"removable", draft_.commands.contains(key) || draft_.applications.contains(key)},
         {"overridden", draft_.bindings.contains(key)},
     });
+  }
+  return rows;
+}
+QVariantList ShortcutEditModel::fuzzySearch(QString query, const QVariantList& candidates) const {
+  QVector<HolonightSearch::Record> records;
+  for (const auto& candidate : candidates) {
+    const auto data = candidate.toMap();
+    const auto row = data.value("row").toMap();
+    const auto action = row.value("action").toString();
+    const auto keys = row.value("keys").toStringList();
+    const auto displayed = data.value("displayed").toStringList();
+    const HolonightSearch::Record metadata{
+        action,
+        {{"name", row.value("name").toString()}, {"category", row.value("category").toString()}, {"id", action}}};
+    if (keys.isEmpty()) {
+      records.append(metadata);
+    }
+    for (qsizetype i = 0; i < keys.size(); ++i) {
+      auto binding = metadata;
+      binding.fields.append({"raw", keys.at(i)});
+      binding.fields.append({"displayed", displayed.value(i)});
+      records.append(std::move(binding));
+    }
+  }
+
+  HolonightSearch::Index index;
+  index.replace("shortcuts", std::move(records));
+  query.replace('+', ' ');
+  QSet<QString> matched;
+  for (const auto& result : index.search(query.toLower(), {.limit = static_cast<int>(index.size())})) {
+    matched.insert(result.id);
+  }
+  QVariantList rows;
+  for (const auto& candidate : candidates) {
+    const auto row = candidate.toMap().value("row").toMap();
+    if (matched.remove(row.value("action").toString())) {
+      rows.append(row);
+    }
   }
   return rows;
 }

@@ -31,6 +31,33 @@ struct ShortcutTest : testing::Test {
     }
   }
 };
+TEST_F(ShortcutTest, FuzzySearchKeepsBindingsSeparate) {
+  ShortcutEditModel model;
+  const auto candidate = [](const QString& id, const QStringList& keys) {
+    const QVariantMap row{{"action", id}, {"name", "Toggle launcher"}, {"category", "Shell"}, {"keys", keys}};
+    return QVariantMap{{"row", row}, {"displayed", keys}};
+  };
+  const auto first = candidate("first", {"Super+Shift+Tab", "Super+Shift+F2"});
+  const auto second = candidate("second", {"Super+R", "Shift+F2"});
+  const auto third = candidate("third", {});
+  const QVariantList candidates{first, second, third};
+  for (const auto* query : {"shft sper", "sper shft", "shft+sper", "SHFT SPER", "lnchr shft sper"}) {
+    EXPECT_EQ(model.fuzzySearch(query, candidates), QVariantList{first.value("row")});
+  }
+  const QVariantList all{first.value("row"), second.value("row"), third.value("row")};
+  EXPECT_EQ(model.fuzzySearch("shll lnchr", candidates), all);
+}
+TEST_F(ShortcutTest, FuzzySearchPreservesOrderBeyondDefaultLimit) {
+  ShortcutEditModel model;
+  QVariantList candidates;
+  QVariantList expected;
+  for (int i = 0; i < 100; ++i) {
+    const QVariantMap row{{"action", QString::number(i)}, {"name", "Launcher"}};
+    candidates.append(QVariantMap{{"row", row}});
+    expected.append(row);
+  }
+  EXPECT_EQ(model.fuzzySearch("lnchr", candidates), expected);
+}
 TEST_F(ShortcutTest, OpenTerminalIsRestorable) {
   ShortcutEditModel model;
   model.load();

@@ -5,10 +5,16 @@
 #include <holonight/config/appearance.h>
 #include <holonight/config/document.h>
 #include <holonight/document_watcher.h>
+#include <holonight/search/index.h>
 #include <holonight_shell_config/config_path.h>
 
 int main(int argc, char** argv) {
   QCoreApplication app(argc, argv);
+  HolonightSearch::Index index;
+  index.replace("shortcuts", {{"launcher", {{"keys", "Super+Shift+Tab"}}}});
+  if (index.search("shft sper").size() != 1) {
+    return 1;
+  }
   IcsProvider subscription({.account_name = "sample", .url = "https://example.org", .label = {}});
   if (subscription.providerType() != "ics" || !HoloNight::Config::namedFields({}, {"calendar"}).empty()) {
     return 1;

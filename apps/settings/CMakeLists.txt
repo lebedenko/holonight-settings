@@ -156,6 +156,7 @@ function(add_settings_application target main_source)
       HoloNightSystem::Audio
       HolonightQt::Appearance
       HolonightQt::Theme
+      HolonightSearch::Search
       Qt6::Core
       Qt6::Gui
       Qt6::Quick

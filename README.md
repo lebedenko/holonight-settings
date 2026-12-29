@@ -13,6 +13,12 @@ actions. **Add shortcut** opens application and command choices. Changes stay
 in the draft until Save. On HoloNight Desktop and labwc, saving with management
 on replaces personal keybindings. Turn it off and save to restore them.
 
+Search ignores case and shows substring matches within the selected filter first.
+If none match, you can omit letters and enter words in any order. For example,
+`shft sper` and `sper+shft` both find `Super+Shift+Tab`. You can combine an action
+name with its keys. Keys from separate shortcuts for the same action must match
+one combination at a time.
+
 The list shortens **Ctrl + Alt + Shift** to **Meh** and **Super + Ctrl + Alt + Shift**
 to **Hyper**. Hover over either keycap to see the modifiers. Search accepts both
 forms, such as `Meh+G` and `Ctrl+Alt+Shift+G`. The editor shows the full combination.
@@ -31,7 +37,7 @@ the page identifies it. Settings reconnects when Shell restarts.
 
 Qt >=6.11 (Core, Gui, Quick, QML, D-Bus), CMake 3.25+, Ninja, libxkbcommon, xkbregistry, libpulse, libsecret and toml++ are required.
 Install Python 3 and GTest >=1.14 CONFIG with GMock for verification. Prepare the sibling Config,
-System Services (with Audio), Qt (with Wayland) and Shell standalone configuration and calendar client packages explicitly.
+System Services (with Audio), Qt (with Wayland), Search and Shell standalone configuration and calendar client packages explicitly.
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for current native and container commands.
 

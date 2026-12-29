@@ -875,6 +875,24 @@ void verifyShortcuts(QQuickWindow* window, QObject* stack, const auto& page) {
     require(count() == ((index == 2 || index == 3 || index == 0) ? 2 : 0), "Shortcut filter");
   }
   shortcutLabel(window, launcher, "Not assigned", "Not assigned");
+  set(shortcutSearch, "text", "LNCHR");
+  require(count() == 2, "Fuzzy unassigned action");
+  set(shortcutSearch, "text", "lnchr shft sper");
+  require(count() == 0, "Unassigned action has no keys");
+  require(editor->assign("shell.launcher", "", "Super+r", false).isEmpty(), "Assign Super");
+  require(editor->assign("shell.launcher", "", "Shift+F2", true).isEmpty(), "Assign Shift");
+  require(count() == 0, "Separate bindings must not combine");
+  require(editor->assign("shell.launcher", "Shift+F2", "Super+Shift+Tab", true).isEmpty(), "Assign both modifiers");
+  require(count() == 2, "Fuzzy search updates on assignment");
+  set(shortcutSearch, "text", "SHFT+SPER TAB");
+  require(count() == 2, "Case-insensitive fuzzy key search");
+  set(shortcutSearch, "text", "lnchr bcksp");
+  require(editor->assign("shell.launcher", "", "Ctrl+BackSpace", true).isEmpty(), "Assign Backspace");
+  require(count() == 2, "Fuzzy formatted key name");
+  editor->remove("shell.launcher", "");
+  require(count() == 0, "Fuzzy search updates on removal");
+  set(shortcutSearch, "text", "");
+  require(count() == initialRows, "Clear fuzzy search");
   for (const auto* combo : {"Super+r", "Super+F2"}) {
     require(editor->assign("shell.launcher", "", combo, false).isEmpty(), "Assign alternative");
   }
@@ -904,6 +922,8 @@ void verifyShortcuts(QQuickWindow* window, QObject* stack, const auto& page) {
   require(qAbs(last->mapToScene({last->width(), 0}).x() + 8 - actions->mapToScene({}).x()) <= 1,
           "Wrapped shortcut trailing edge");
   editor->remove("shell.launcher", "Ctrl+Return");
+  set(shortcutSearch, "text", "hypr f12");
+  require(count() == 2, "Fuzzy Hyper alias");
   set(shortcutSearch, "text", "Hyper+F12");
   shortcutLabel(window, launcher, "Super+R / Super+F2 / Hyper+F12",
                 "Super plus R or Super plus F2 or Super plus Ctrl plus Alt plus Shift plus F12");
@@ -921,6 +941,8 @@ void verifyShortcuts(QQuickWindow* window, QObject* stack, const auto& page) {
   invoke(sheet, "close");
   require(QTest::qWaitFor([&] { return !sheet->property("visible").toBool(); }), "Close Hyper editor");
   require(editor->assign("shell.launcher", "", "Ctrl+Alt+Shift+g", true).isEmpty(), "Meh binding");
+  set(shortcutSearch, "text", "mh g");
+  require(count() == 2, "Fuzzy Meh alias");
   set(shortcutSearch, "text", "Meh+G");
   invoke(management, "click");
   QTest::qWait(100);
@@ -1110,7 +1132,7 @@ void verifyShortcuts(QQuickWindow* window, QObject* stack, const auto& page) {
   auto* next = named(window, "shortcutCommandNext");
   invoke(next, "click");
   require(named(window, "shortcutCommand")->property("visible").toBool(), "Invalid command accepted");
-  set(named(window, "shortcutCommandName"), "text", "Example");
+  set(named(window, "shortcutCommandName"), "text", "Lnchr");
   set(named(window, "shortcutCommandLine"), "text", "echo example");
   capture(window, "command");
   invoke(next, "click");
@@ -1118,6 +1140,24 @@ void verifyShortcuts(QQuickWindow* window, QObject* stack, const auto& page) {
   invoke(editDialog, "close");
   set(filter, "currentIndex", 5);
   require(count() == 4, "Custom filter should include application and command");
+  set(shortcutSearch, "text", "lnchr");
+  const auto matches = [&] {
+    return shortcutPage->property("results").value<QJSValue>().property("rows").toVariant().toList();
+  };
+  for (int index : {0, 2, 3, 5}) {
+    set(filter, "currentIndex", index);
+    const auto rows = matches();
+    require(rows.size() == 1 && rows.first().toMap().value("name") == "Lnchr",
+            "Exact match takes priority within filter");
+  }
+  set(filter, "currentIndex", 1);
+  const auto assigned = matches();
+  require(assigned.size() == 1 && assigned.first().toMap().value("action") == "shell.launcher",
+          "Fuzzy match when the assigned filter excludes the exact match");
+  set(filter, "currentIndex", 4);
+  require(count() == 0, "Exclude non-conflicting exact and fuzzy matches");
+  set(filter, "currentIndex", 5);
+  set(shortcutSearch, "text", "");
   invoke(named(window, "resetShortcutProfile"), "click");
   auto* reset = named(window, "shortcutReset");
   require(reset->property("visible").toBool(), "Reset confirmation");

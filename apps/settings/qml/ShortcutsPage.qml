@@ -15,16 +15,27 @@ Item {
     required property QtObject expansion
     readonly property var actions: editor.rows
     readonly property string query: search.text.trim().toLowerCase()
-    readonly property var results: ({
-        filtering: !!query || filter.currentIndex !== 0,
-        rows: actions.filter(row => {
+    readonly property var results: {
+        const eligible = actions.filter(row => {
             const included = [true, row.keys.length > 0, !row.keys.length, row.overridden, row.conflicting, row.removable];
-            return included[filter.currentIndex] && (!query ||
-                [row.name, row.category, row.action, ...row.keys, ShortcutFormat.format(row.keys, false),
-                 ShortcutFormat.format(row.keys.map(ShortcutFormat.gridCombination), false)]
-                    .join(" ").toLowerCase().includes(query));
-        })
-    })
+            return included[filter.currentIndex];
+        });
+        if (!query)
+            return {filtering: filter.currentIndex !== 0, rows: eligible};
+
+        const exact = eligible.filter(row =>
+            [row.name, row.category, row.action, ...row.keys, ShortcutFormat.format(row.keys, false),
+             ShortcutFormat.format(row.keys.map(ShortcutFormat.gridCombination), false)]
+                .join(" ").toLowerCase().includes(query));
+        if (exact.length)
+            return {filtering: true, rows: exact};
+
+        const candidates = eligible.map(row => ({
+            row,
+            displayed: row.keys.map(key => ShortcutFormat.format([ShortcutFormat.gridCombination(key)], false))
+        }));
+        return {filtering: true, rows: editor.fuzzySearch(query, candidates)};
+    }
 
     function confirmReset(): void { dialogs.confirmReset(); }
     Component.onCompleted: editor.load()

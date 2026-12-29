@@ -66,6 +66,7 @@ if(BUILD_APP)
   target_include_directories(test_holonight_settings PRIVATE ${CMAKE_SOURCE_DIR}/apps/settings/src)
   target_link_libraries(test_holonight_settings PRIVATE
     Holonight::Trash HoloNightSystem::Compositor PkgConfig::XKBREGISTRY shortcut_recorder HoloNight::Config HoloNightShellConfig::Config HoloNightCalendar::Client HolonightQt::Appearance HolonightQt::Theme
+    HolonightSearch::Search
     GTest::gtest GTest::gmock Qt6::Gui Qt6::DBus
     Qt6::Qml Qt6::Quick Qt6::Test Qt6::Network)
 endif()

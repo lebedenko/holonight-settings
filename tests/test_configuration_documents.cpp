@@ -633,18 +633,25 @@ TEST(ConfigurationDocuments, CalendarNormalizesSubscriptionsAndRedactsConflicts)
   QTemporaryDir dir;
   auto path = dir.filePath("preferences.toml");
   namespace C = HoloNight::Config;
-  QStringList stored, cleared;
+  QStringList stored;
+  QStringList cleared;
   bool available = false;
-  CalendarEditModel model({[&](const QString& ref, const QString& value) {
-                             EXPECT_TRUE(ref.startsWith("holonight-settings/ics/"));
-                             EXPECT_TRUE(value.startsWith("https://example.org/"));
-                             if (available) stored << ref;
-                             return available;
-                           },
-                           [&](const QString& ref) {
-                             cleared << ref;
-                             return true;
-                           }});
+  CalendarEditModel model({
+      .store =
+          [&](const QString& ref, const QString& value) {
+            EXPECT_TRUE(ref.startsWith("holonight-settings/ics/"));
+            EXPECT_TRUE(value.startsWith("https://example.org/"));
+            if (available) {
+              stored << ref;
+            }
+            return available;
+          },
+      .clear =
+          [&](const QString& ref) {
+            cleared << ref;
+            return true;
+          },
+  });
   EXPECT_FALSE(model.apply("", {{"url", "file:///tmp/test"}, {"label", "Test"}}).isEmpty());
   ASSERT_TRUE(model.apply("", {{"url", "webcal://example.org/a?token=secret"}, {"label", "Test"}}).isEmpty());
   auto save = [&] { return model.save(path, {}, {}); };
@@ -688,17 +695,26 @@ TEST(ConfigurationDocuments, CalendarStagesCredentialsOnlyForSaveAndCleansUpOnFa
   QTemporaryDir dir;
   auto path = dir.filePath("preferences.toml");
   bool available = false;
-  QStringList stored, cleared;
-  CalendarEditModel model({[&](const QString& ref, const QString&) {
-                             if (available) stored << ref;
-                             return available;
-                           },
-                           [&](const QString& ref) {
-                             cleared << ref;
-                             return true;
-                           }});
-  QVariantMap fields{{"dav", true},        {"label", "Work"},       {"url", "https://example.org"},
-                     {"username", "user"}, {"password", "fixture"}, {"names", QStringList{"Personal", "Team"}}};
+  QStringList stored;
+  QStringList cleared;
+  CalendarEditModel model({
+      .store =
+          [&](const QString& ref, const QString&) {
+            if (available) {
+              stored << ref;
+            }
+            return available;
+          },
+      .clear =
+          [&](const QString& ref) {
+            cleared << ref;
+            return true;
+          },
+  });
+  QVariantMap fields{
+      {"dav", true},        {"label", "Work"},       {"url", "https://example.org"},
+      {"username", "user"}, {"password", "fixture"}, {"names", QStringList{"Personal", "Team"}},
+  };
   EXPECT_FALSE(model.apply("", fields).isEmpty());
   fields["include"] = QStringList{"Team"};
   ASSERT_TRUE(model.apply("", fields).isEmpty());
@@ -726,11 +742,14 @@ TEST(ConfigurationDocuments, CalendarColorDiscardResetAndLegacyReplacement) {
   auto path = dir.filePath("config.toml");
   write(path, "[calendar.ics.feed]\nurl='https://example.org/legacy'\n");
   int stores = 0;
-  CalendarEditModel model({[&](const QString&, const QString&) {
-                             ++stores;
-                             return true;
-                           },
-                           [](const QString&) { return true; }});
+  CalendarEditModel model({
+      .store =
+          [&](const QString&, const QString&) {
+            ++stores;
+            return true;
+          },
+      .clear = [](const QString&) { return true; },
+  });
   auto original = C::readDocument(path.toStdString());
   ASSERT_TRUE(original);
   model.read(*original.value, true);

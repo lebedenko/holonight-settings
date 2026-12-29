@@ -56,6 +56,7 @@ class DocumentEditSession : public QObject {
 
  private:
   [[nodiscard]] std::optional<HoloNight::Config::Value> controlValue(const Field& field) const;
+  void applyPendingFields(QVariantMap& desired) const;
   void show();
   void reconcile();
   void notify();

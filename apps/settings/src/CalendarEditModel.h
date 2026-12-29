@@ -30,15 +30,15 @@ class CalendarEditModel : public QObject {
   void resolve(const QString& key, bool keep);
   HoloNight::Config::SaveResult save(const QString& path, const HoloNight::Config::EditBatch& edits,
                                      const HoloNight::Config::DocumentSchema& schema);
-  Q_INVOKABLE void setColor(const QString& key, const QString& id, const QString& color);
-  Q_INVOKABLE QString indicatorColor(const QString& value, const QString& background) const;
-  Q_INVOKABLE QVariantMap editor(const QString& key) const;
-  Q_INVOKABLE QString apply(const QString& key, const QVariantMap& fields);
+  Q_INVOKABLE void setColor(const QString& key, const QString& collectionId, const QString& color);
+  Q_INVOKABLE [[nodiscard]] static QString indicatorColor(const QString& value, const QString& background);
+  Q_INVOKABLE [[nodiscard]] QVariantMap editor(const QString& key) const;
+  Q_INVOKABLE QString apply(const QString& existing, const QVariantMap& fields);
   Q_INVOKABLE void remove(const QString& key);
   Q_INVOKABLE void probe(const QString& key, const QVariantMap& fields);
   Q_INVOKABLE void cancelProbe();
   Q_INVOKABLE void sync(const QString& key);
-  static QString normalizeUrl(QString url, bool dav);
+  static QString normalizeUrl(const QString& url, bool dav);
  Q_SIGNALS:
   void changed();
   void statusChanged();
@@ -50,11 +50,18 @@ class CalendarEditModel : public QObject {
  private:
   using Accounts = QMap<QString, QVariantMap>;
   Keyring keyring_;
+  static QString updateDavFields(QVariantMap& row, const QVariantMap& old, const QVariantMap& fields,
+                                 const QString& url, bool isNew);
+  void clearReferences(const QStringList& refs) const;
+  bool stageAccount(const QString& key, QVariantMap& row, HoloNight::Config::NamedTableEdits& tables,
+                    HoloNight::Config::EditBatch& batch, QStringList& staged, QStringList& obsolete);
+  void finishAccountSave(const HoloNight::Config::SaveResult& result, const Accounts& changes,
+                         const QStringList& staged, QStringList& obsolete);
   Accounts original_, draft_, disk_;
   QMap<QString, HoloNight::Config::TableFields> baseline_, latest_;
   QVariantMap statuses_;
   QMap<QString, QVariantList> discovered_;
-  QVariantList collections(const QString& key) const;
+  [[nodiscard]] QVariantList collections(const QString& key) const;
   QVariantList probe_collections_;
   bool testing_{false};
   int probe_id_{0};

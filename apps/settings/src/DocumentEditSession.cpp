@@ -30,7 +30,9 @@ Config::Value value(const QVariant& item) {
   switch (item.metaType().id()) {
     case QMetaType::QStringList: {
       toml::array array;
-      for (const auto& entry : item.toStringList()) array.push_back(entry.toStdString());
+      for (const auto& entry : item.toStringList()) {
+        array.push_back(entry.toStdString());
+      }
       std::ostringstream output;
       output << toml::toml_formatter{array};
       return Config::AggregateValue{output.str()};
@@ -134,6 +136,31 @@ bool DocumentEditSession::reload(bool discard) {
 void DocumentEditSession::reconcile() {
   std::erase_if(edits_, [this](const Config::Edit& edit) { return snapshot_.value(edit.key) == edit.pending; });
 }
+void DocumentEditSession::applyPendingFields(QVariantMap& desired) const {
+  for (const auto& field : fields_) {
+    const auto edit = std::ranges::find(edits_, field.key, &Config::Edit::key);
+    if (edit == edits_.end()) {
+      continue;
+    }
+    if (edit->pending) {
+      if (const auto* aggregate = std::get_if<Config::AggregateValue>(&*edit->pending)) {
+        const auto parsed = toml::parse("items = " + aggregate->toml);
+        if (const auto* array = parsed["items"].as_array()) {
+          QStringList items;
+          for (const auto& item : *array) {
+            items.append(QString::fromStdString(item.value_or(std::string{})));
+          }
+          desired[field.property] = items;
+        }
+      } else {
+        desired[field.property] = variant(*edit->pending);
+      }
+    }
+    if (!field.enabled_property.isEmpty()) {
+      desired[field.enabled_property] = edit->pending.has_value();
+    }
+  }
+}
 void DocumentEditSession::show() {
   QVariantMap desired = effective_;
   auto preview = edits_;
@@ -152,29 +179,7 @@ void DocumentEditSession::show() {
     }
   } else {
     diagnostics_ = notes(patched.diagnostics);
-    for (const auto& field : fields_) {
-      const auto edit = std::ranges::find(edits_, field.key, &Config::Edit::key);
-      if (edit == edits_.end()) {
-        continue;
-      }
-      if (edit->pending) {
-        if (const auto* aggregate = std::get_if<Config::AggregateValue>(&*edit->pending)) {
-          const auto parsed = toml::parse("items = " + aggregate->toml);
-          if (const auto* array = parsed["items"].as_array()) {
-            QStringList items;
-            for (const auto& item : *array) {
-              items.append(QString::fromStdString(item.value_or(std::string{})));
-            }
-            desired[field.property] = items;
-          }
-        } else {
-          desired[field.property] = variant(*edit->pending);
-        }
-      }
-      if (!field.enabled_property.isEmpty()) {
-        desired[field.enabled_property] = edit->pending.has_value();
-      }
-    }
+    applyPendingFields(desired);
   }
   refreshing_ = true;
   // Enabled flags follow values so optional fields can be removed without setters re-enabling them.

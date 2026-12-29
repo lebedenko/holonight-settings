@@ -10,7 +10,9 @@
 int main(int argc, char** argv) {
   QCoreApplication app(argc, argv);
   IcsProvider subscription({.account_name = "sample", .url = "https://example.org", .label = {}});
-  if (subscription.providerType() != "ics" || !HoloNight::Config::namedFields({}, {"calendar"}).empty()) return 1;
+  if (subscription.providerType() != "ics" || !HoloNight::Config::namedFields({}, {"calendar"}).empty()) {
+    return 1;
+  }
   QTemporaryDir directory;
   if (!directory.isValid()) {
     return 1;

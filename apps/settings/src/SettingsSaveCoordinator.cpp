@@ -12,7 +12,7 @@ SettingsSaveCoordinator::SettingsSaveCoordinator(AppearanceEditModel* appearance
                                                  QObject* parent)
     : QObject(parent),
       keyboard_(KeyboardLayout::create(this)),
-      titlebar_(adapter ? adapter->executable() : QString{}),
+      titlebar_((adapter != nullptr) ? adapter->executable() : QString{}),
       appearance_(appearance),
       appearance_files_(appearance_files),
       shell_(shell),
@@ -26,20 +26,26 @@ SettingsSaveCoordinator::SettingsSaveCoordinator(AppearanceEditModel* appearance
   connect(&keyboard_, &KeyboardLayoutEditModel::changed, this, &SettingsSaveCoordinator::conflictsChanged);
   connect(&shortcuts_, &ShortcutEditModel::saved, this, [this](const QString& result) {
     outcomes_ << result;
-    if (shortcuts_.conflict() && conflict_domain_.isEmpty()) setConflict("Shortcuts");
+    if (shortcuts_.conflict() && conflict_domain_.isEmpty()) {
+      setConflict("Shortcuts");
+    }
     setResult(outcomes_.join(QStringLiteral("; ")));
     setBusy(false);
   });
   connect(&keyboard_, &KeyboardLayoutEditModel::saved, this, [this](const QString& result) {
     outcomes_ << result;
-    if (keyboard_.conflict() && conflict_domain_.isEmpty()) setConflict("Keyboard");
+    if (keyboard_.conflict() && conflict_domain_.isEmpty()) {
+      setConflict("Keyboard");
+    }
     completeSave();
   });
   connect(&titlebar_, &LabwcTitlebarModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
   connect(&titlebar_, &LabwcTitlebarModel::changed, this, &SettingsSaveCoordinator::conflictsChanged);
   connect(&titlebar_, &LabwcTitlebarModel::saved, this, [this](const QString& result) {
     outcomes_ << result;
-    if (titlebar_.conflict()) setConflict("Window titlebar");
+    if (titlebar_.conflict()) {
+      setConflict("Window titlebar");
+    }
     saveKeyboard();
   });
   connect(appearance_, &AppearanceEditModel::isDirtyChanged, this, &SettingsSaveCoordinator::isDirtyChanged);
@@ -47,6 +53,9 @@ SettingsSaveCoordinator::SettingsSaveCoordinator(AppearanceEditModel* appearance
   connect(appearance_->document(), &DocumentEditSession::stateChanged, this,
           &SettingsSaveCoordinator::conflictsChanged);
   connect(shell_->document(), &DocumentEditSession::stateChanged, this, &SettingsSaveCoordinator::conflictsChanged);
+  connectAdapter();
+}
+void SettingsSaveCoordinator::connectAdapter() {
   if (adapter_ != nullptr) {
     connect(adapter_, &AppearanceAdapterClient::completed, this, [this](const AppearanceAdapterResponse&) {
       if (!busy_) {
@@ -194,10 +203,11 @@ void SettingsSaveCoordinator::finishSave(const QString& appearance_result) {
   saveKeyboard();
 }
 void SettingsSaveCoordinator::saveKeyboard() {
-  if (keyboard_.dirty())
+  if (keyboard_.dirty()) {
     keyboard_.save();
-  else
+  } else {
     completeSave();
+  }
 }
 void SettingsSaveCoordinator::completeSave() {
   if (shortcuts_.dirty()) {
@@ -229,7 +239,7 @@ void SettingsSaveCoordinator::discard() {
   }
   setConflict({});
   const bool reload_titlebar = !titlebar_.path().isEmpty();
-  auto finish = [this, errors, reload_titlebar]() mutable {
+  auto finish = [this, errors, reload_titlebar] mutable {
     if (reload_titlebar && !titlebar_.error().isEmpty()) {
       errors << tr("Window titlebar: %1").arg(titlebar_.error());
     }
@@ -256,9 +266,15 @@ QVariantList SettingsSaveCoordinator::conflicts() const {
     }
   }
   result.append(calendar()->conflicts());
-  if (shortcuts_.conflict()) result.append(shortcuts_.conflictRow());
-  if (keyboard_.conflict()) result.append(keyboard_.conflictRow());
-  if (titlebar_.conflict()) result.append(titlebar_.conflictRow());
+  if (shortcuts_.conflict()) {
+    result.append(shortcuts_.conflictRow());
+  }
+  if (keyboard_.conflict()) {
+    result.append(keyboard_.conflictRow());
+  }
+  if (titlebar_.conflict()) {
+    result.append(titlebar_.conflictRow());
+  }
   return result;
 }
 void SettingsSaveCoordinator::resolveConflict(const QString& domain, const QString& property, bool keepPending) {
@@ -267,22 +283,30 @@ void SettingsSaveCoordinator::resolveConflict(const QString& domain, const QStri
   }
   if (domain == "Calendar") {
     calendar()->resolve(property, keepPending);
-    if (conflicts().isEmpty()) setConflict({});
+    if (conflicts().isEmpty()) {
+      setConflict({});
+    }
     return;
   }
   if (domain == "Shortcuts") {
     shortcuts_.resolve(keepPending);
-    if (conflicts().isEmpty()) setConflict({});
+    if (conflicts().isEmpty()) {
+      setConflict({});
+    }
     return;
   }
   if (domain == "Keyboard") {
     keyboard_.resolve(keepPending);
-    if (conflicts().isEmpty()) setConflict({});
+    if (conflicts().isEmpty()) {
+      setConflict({});
+    }
     return;
   }
   if (domain == "Window titlebar") {
     titlebar_.resolve(keepPending);
-    if (conflicts().isEmpty()) setConflict({});
+    if (conflicts().isEmpty()) {
+      setConflict({});
+    }
     return;
   }
   auto* document = domain == QStringLiteral("Appearance") ? appearance_->document() : shell_->document();

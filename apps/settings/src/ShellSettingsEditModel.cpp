@@ -7,43 +7,68 @@ ShellSettingsEditModel::ShellSettingsEditModel(QObject* parent) : QObject(parent
 QStringList ShellSettingsEditModel::barOrder() const { return current_.bar.order; }
 QString ShellSettingsEditModel::barFillWidth() const { return current_.bar.fill_width; }
 void ShellSettingsEditModel::setbarOrder(QStringList order) {
-  if (order == current_.bar.order ||
-      !std::is_permutation(order.begin(), order.end(), current_.bar.order.begin(), current_.bar.order.end()))
+  if (order == current_.bar.order || !std::ranges::is_permutation(order, current_.bar.order)) {
     return;
+  }
   const bool dirty = isDirty();
   current_.bar.order = std::move(order);
   changed(&ShellSettingsEditModel::barOrderChanged, dirty);
 }
 QStringList ShellSettingsEditModel::statusOrder() const { return current_.bar.status_order; }
 void ShellSettingsEditModel::setstatusOrder(QStringList order) {
-  if (order == current_.bar.status_order ||
-      !std::is_permutation(order.begin(), order.end(), current_.bar.status_order.begin(),
-                           current_.bar.status_order.end()))
+  if (order == current_.bar.status_order || !std::ranges::is_permutation(order, current_.bar.status_order)) {
     return;
+  }
   const bool dirty = isDirty();
   current_.bar.status_order = std::move(order);
   changed(&ShellSettingsEditModel::statusOrderChanged, dirty);
 }
 void ShellSettingsEditModel::resetStatuses() {
-  if (!document_) return;
-  for (const auto* property :
-       {"statusOrder", "statusPackageUpdatesEnabled", "statusNetworkEnabled", "statusBluetoothEnabled",
-        "statusStorageEnabled", "statusHeadsetEnabled", "statusAudioEnabled", "statusBatteryEnabled",
-        "statusNotificationsEnabled", "statusKeyboardLayoutEnabled"})
+  if (document_ == nullptr) {
+    return;
+  }
+  for (const auto* property : {
+           "statusOrder",
+           "statusPackageUpdatesEnabled",
+           "statusNetworkEnabled",
+           "statusBluetoothEnabled",
+           "statusStorageEnabled",
+           "statusHeadsetEnabled",
+           "statusAudioEnabled",
+           "statusBatteryEnabled",
+           "statusNotificationsEnabled",
+           "statusKeyboardLayoutEnabled",
+       }) {
     document_->reset(property);
+  }
 }
 void ShellSettingsEditModel::setbarFillWidth(QString target) {
-  if (target == current_.bar.fill_width || !fillTargets().contains(target)) return;
+  if (target == current_.bar.fill_width || !fillTargets().contains(target)) {
+    return;
+  }
   const bool dirty = isDirty();
   current_.bar.fill_width = std::move(target);
   changed(&ShellSettingsEditModel::barFillWidthChanged, dirty);
 }
 void ShellSettingsEditModel::resetBarLayout() {
-  if (!document_) return;
-  for (const auto* property :
-       {"barOrder", "barFillWidth", "logoEnabled", "workspacesEnabled", "activeWindowEnabled", "playerEnabled",
-        "statusesEnabled", "systemTrayEnabled", "clockEnabled", "taskbarEnabled", "weatherShowInBar"})
+  if (document_ == nullptr) {
+    return;
+  }
+  for (const auto* property : {
+           "barOrder",
+           "barFillWidth",
+           "logoEnabled",
+           "workspacesEnabled",
+           "activeWindowEnabled",
+           "playerEnabled",
+           "statusesEnabled",
+           "systemTrayEnabled",
+           "clockEnabled",
+           "taskbarEnabled",
+           "weatherShowInBar",
+       }) {
     document_->reset(property);
+  }
 }
 
 #define SECTION_SWITCH(name, id, member)                                                  \
@@ -83,8 +108,10 @@ int ShellSettingsEditModel::trayMaxItems() const { return current_.bar_system_tr
 QString ShellSettingsEditModel::calendarWeekStart() const {
   return current_.calendar.week_start_day == HoloNight::ShellConfig::WeekStartDay::Sunday ? "Sun" : "Mon";
 }
-void ShellSettingsEditModel::setcalendarWeekStart(QString day) {
-  if (day == calendarWeekStart() || (day != "Mon" && day != "Sun")) return;
+void ShellSettingsEditModel::setcalendarWeekStart(const QString& day) {
+  if (day == calendarWeekStart() || (day != "Mon" && day != "Sun")) {
+    return;
+  }
   const bool dirty = isDirty();
   using Day = HoloNight::ShellConfig::WeekStartDay;
   current_.calendar.week_start_day = day == "Sun" ? Day::Sunday : Day::Monday;

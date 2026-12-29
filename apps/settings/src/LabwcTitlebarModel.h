@@ -18,28 +18,28 @@ class LabwcTitlebarModel : public QObject {
   Q_PROPERTY(QString error READ error NOTIFY changed)
  public:
   explicit LabwcTitlebarModel(QString executable = {});
-  QStringList left() const { return left_; }
-  QStringList right() const { return right_; }
-  QStringList available() const;
-  QString path() const { return path_; }
-  bool editable() const { return writable_ && !loading_ && !conflict(); }
-  bool loading() const { return loading_; }
-  bool dirty() const { return !baseline_.isEmpty() && layout() != baseline_; }
-  bool conflict() const { return !external_.isEmpty(); }
-  QString error() const { return error_; }
-  QVariantMap conflictRow() const;
+  [[nodiscard]] QStringList left() const { return left_; }
+  [[nodiscard]] QStringList right() const { return right_; }
+  [[nodiscard]] QStringList available() const;
+  [[nodiscard]] QString path() const { return path_; }
+  [[nodiscard]] bool editable() const { return writable_ && !loading_ && !conflict(); }
+  [[nodiscard]] bool loading() const { return loading_; }
+  [[nodiscard]] bool dirty() const { return !baseline_.isEmpty() && layout() != baseline_; }
+  [[nodiscard]] bool conflict() const { return !external_.isEmpty(); }
+  [[nodiscard]] QString error() const { return error_; }
+  [[nodiscard]] QVariantMap conflictRow() const;
   void resolve(bool keep);
   Q_INVOKABLE void refresh();
   void discard();
   void save();
-  Q_INVOKABLE void place(const QString& id, bool onRight, int index = -1);
-  Q_INVOKABLE void remove(const QString& id);
+  Q_INVOKABLE void place(const QString& buttonId, bool onRight, int index = -1);
+  Q_INVOKABLE void remove(const QString& buttonId);
  Q_SIGNALS:
   void changed();
   void saved(const QString& result);
 
  private:
-  QString layout() const;
+  [[nodiscard]] QString layout() const;
   void loadLayout(const QString& value);
   void receive(const AppearanceAdapterResponse& response);
   void fail(const QString& message);

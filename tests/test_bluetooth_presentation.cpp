@@ -246,9 +246,13 @@ TEST(BluetoothSettingsUi, SelectionTracksIdentityAndFallsBackToSavedDevices) {
   };
   verify_layout();
   const auto find_item = [](auto&& self, QQuickItem* parent, const QString& name) -> QQuickItem* {
-    if (parent->objectName() == name) return parent;
+    if (parent->objectName() == name) {
+      return parent;
+    }
     for (auto* child : parent->childItems()) {
-      if (auto* found = self(self, child, name)) return found;
+      if (auto* found = self(self, child, name)) {
+        return found;
+      }
     }
     return nullptr;
   };
@@ -271,8 +275,9 @@ TEST(BluetoothSettingsUi, SelectionTracksIdentityAndFallsBackToSavedDevices) {
       labels.append(text);
       EXPECT_EQ(child->property("color"), foreground);
     }
-    if (child->isVisible() && child->property("normalColor").isValid())
+    if (child->isVisible() && child->property("normalColor").isValid()) {
       EXPECT_EQ(child->property("normalColor"), foreground);
+    }
   }
   EXPECT_TRUE(labels.contains("Connected"));
   EXPECT_TRUE(labels.contains("72%"));

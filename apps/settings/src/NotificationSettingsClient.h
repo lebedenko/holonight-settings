@@ -12,8 +12,8 @@ class NotificationSettingsClient : public QObject {
 
  public:
   explicit NotificationSettingsClient(QObject* parent = nullptr);
-  QVariantMap snapshot() const { return snapshot_; }
-  QString error() const { return error_; }
+  [[nodiscard]] QVariantMap snapshot() const { return snapshot_; }
+  [[nodiscard]] QString error() const { return error_; }
   Q_INVOKABLE void setEnabled(const QString& appName, bool enabled);
   Q_INVOKABLE void setUrgencyFilter(const QString& appName, int filter);
 

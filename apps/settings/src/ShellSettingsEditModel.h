@@ -92,7 +92,8 @@ class ShellSettingsEditModel : public QObject {
   SHELL_ACCESSORS(bool, desktopMenuEnabled)
   SHELL_ACCESSORS(int, workspaceCount)
   SHELL_ACCESSORS(int, trayMaxItems)
-  SHELL_ACCESSORS(QString, calendarWeekStart)
+  [[nodiscard]] QString calendarWeekStart() const;
+  void setcalendarWeekStart(const QString& day);
   SHELL_ACCESSORS(QString, weatherProvider)
   SHELL_ACCESSORS(QString, weatherLocationSource)
   SHELL_ACCESSORS(QString, weatherApiKey)
@@ -120,7 +121,7 @@ class ShellSettingsEditModel : public QObject {
   Q_INVOKABLE void resetBarLayout();
   Q_INVOKABLE void resetStatuses();
   Q_PROPERTY(QStringList fillTargets READ fillTargets CONSTANT)
-  QStringList fillTargets() const { return HoloNight::ShellConfig::BarLayoutConfig::fillTargets(); }
+  [[nodiscard]] static QStringList fillTargets() { return HoloNight::ShellConfig::BarLayoutConfig::fillTargets(); }
   Q_INVOKABLE void selectWeatherProvider(QString provider);
   Q_INVOKABLE bool selectLocation(const QString& city, const QString& country, double latitude, double longitude);
   [[nodiscard]] DocumentEditSession* document() const { return document_; }

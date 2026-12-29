@@ -18,32 +18,44 @@ void LabwcTitlebarModel::loadLayout(const QString& value) {
 }
 QStringList LabwcTitlebarModel::available() const {
   auto result = buttons;
-  for (const auto& id : left_ + right_) result.removeAll(id);
+  for (const auto& buttonId : left_ + right_) {
+    result.removeAll(buttonId);
+  }
   return result;
 }
-void LabwcTitlebarModel::place(const QString& id, bool onRight, int index) {
-  if (!editable() || !buttons.contains(id)) return;
-  left_.removeAll(id);
-  right_.removeAll(id);
+void LabwcTitlebarModel::place(const QString& buttonId, bool onRight, int index) {
+  if (!editable() || !buttons.contains(buttonId)) {
+    return;
+  }
+  left_.removeAll(buttonId);
+  right_.removeAll(buttonId);
   auto& side = onRight ? right_ : left_;
-  side.insert(index < 0 ? side.size() : std::min<qsizetype>(index, side.size()), id);
+  side.insert(index < 0 ? side.size() : std::min<qsizetype>(index, side.size()), buttonId);
   emit changed();
 }
-void LabwcTitlebarModel::remove(const QString& id) {
-  if (editable() && (left_.removeOne(id) || right_.removeOne(id))) emit changed();
+void LabwcTitlebarModel::remove(const QString& buttonId) {
+  if (editable() && (left_.removeOne(buttonId) || right_.removeOne(buttonId))) {
+    emit changed();
+  }
 }
 void LabwcTitlebarModel::refresh() {
-  if (!loading_ && !dirty()) discard();
+  if (!loading_ && !dirty()) {
+    discard();
+  }
 }
 void LabwcTitlebarModel::discard() {
-  if (loading_ || client_.busy()) return;
+  if (loading_ || client_.busy()) {
+    return;
+  }
   loading_ = true;
   error_.clear();
   emit changed();
   client_.readTitlebar();
 }
 void LabwcTitlebarModel::save() {
-  if (loading_ || !dirty()) return;
+  if (loading_ || !dirty()) {
+    return;
+  }
   if (client_.busy()) {
     emit saved(tr("Window titlebar is busy. Try saving again."));
     return;
@@ -65,7 +77,9 @@ void LabwcTitlebarModel::fail(const QString& message) {
     loadLayout(":");
   }
   emit changed();
-  if (saving) emit saved(tr("Window titlebar: %1").arg(error_));
+  if (saving) {
+    emit saved(tr("Window titlebar: %1").arg(error_));
+  }
 }
 void LabwcTitlebarModel::receive(const AppearanceAdapterResponse& response) {
   const auto value = response.titlebar.value("layout").toString();
@@ -76,8 +90,12 @@ void LabwcTitlebarModel::receive(const AppearanceAdapterResponse& response) {
   auto remaining = buttons;
   bool valid = value.count(':') == 1;
   for (const auto& side : value.split(':')) {
-    if (side.isEmpty()) continue;
-    for (const auto& id : side.split(',')) valid &= remaining.removeOne(id);
+    if (side.isEmpty()) {
+      continue;
+    }
+    for (const auto& buttonId : side.split(',')) {
+      valid &= remaining.removeOne(buttonId);
+    }
   }
   if (!valid || path.isEmpty() || !writable.isBool() || output.name != "labwc/titlebar" ||
       (output.status != "unchanged" && output.status != "applied" && !conflict) || (conflict && !saving_) ||
@@ -100,24 +118,34 @@ void LabwcTitlebarModel::receive(const AppearanceAdapterResponse& response) {
   path_ = path;
   writable_ = writable.toBool();
   loadLayout(value);
-  if (saving && response.result == "degraded") error_ = tr("Window titlebar saved. Live reload is unavailable.");
+  if (saving && response.result == "degraded") {
+    error_ = tr("Window titlebar saved. Live reload is unavailable.");
+  }
   emit changed();
-  if (saving) emit saved(error_.isEmpty() ? tr("Window titlebar saved") : error_);
+  if (saving) {
+    emit saved(error_.isEmpty() ? tr("Window titlebar saved") : error_);
+  }
 }
 QVariantMap LabwcTitlebarModel::conflictRow() const {
-  return {{"domain", "Window titlebar"},
-          {"property", "layout"},
-          {"label", tr("Button layout")},
-          {"baseline", path_ + " " + baseline_},
-          {"disk", external_path_ + " " + external_},
-          {"pending", layout()}};
+  return {
+      {"domain", "Window titlebar"},
+      {"property", "layout"},
+      {"label", tr("Button layout")},
+      {"baseline", path_ + " " + baseline_},
+      {"disk", external_path_ + " " + external_},
+      {"pending", layout()},
+  };
 }
 void LabwcTitlebarModel::resolve(bool keep) {
-  if (!conflict()) return;
+  if (!conflict()) {
+    return;
+  }
   path_ = external_path_;
   baseline_ = external_;
   writable_ = external_writable_;
   external_.clear();
-  if (!keep) loadLayout(baseline_);
+  if (!keep) {
+    loadLayout(baseline_);
+  }
   emit changed();
 }

@@ -37,11 +37,12 @@ class SettingsSaveCoordinator : public QObject {
   SettingsSaveCoordinator(AppearanceEditModel* appearance, AppearanceFileService* appearance_files,
                           ShellSettingsEditModel* shell, ShellConfigFileService* shell_files,
                           AppearanceAdapterClient* adapter = nullptr, QObject* parent = nullptr);
-  CalendarEditModel* calendar() const;
+  [[nodiscard]] CalendarEditModel* calendar() const;
   KeyboardLayoutEditModel* keyboard() { return &keyboard_; }
   ShortcutEditModel* shortcuts() { return &shortcuts_; }
   LabwcTitlebarModel* titlebar() { return &titlebar_; }
   void initializeTrash();
+  void connectAdapter();
   [[nodiscard]] TrashSettingsModel* trash() const { return trash_; }
   [[nodiscard]] bool isDirty() const;
   [[nodiscard]] bool isBusy() const { return busy_; }

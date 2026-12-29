@@ -20,21 +20,27 @@ std::vector<DocumentEditSession::Field> shellFields() {
       Field{.property = "calendarWeekStart", .key = {"calendar", "week_start_day"}, .label = {}},
       Field{.property = "barOrder", .key = {"bar", "order"}, .label = {}},
       Field{.property = "statusOrder", .key = {"bar", "statuses", "order"}, .label = {}},
-      Field{.property = "statusPackageUpdatesEnabled",
-            .key = {"bar", "statuses", "package_updates", "enabled"},
-            .label = {}},
+      Field{
+          .property = "statusPackageUpdatesEnabled",
+          .key = {"bar", "statuses", "package_updates", "enabled"},
+          .label = {},
+      },
       Field{.property = "statusNetworkEnabled", .key = {"bar", "statuses", "network", "enabled"}, .label = {}},
       Field{.property = "statusBluetoothEnabled", .key = {"bar", "statuses", "bluetooth", "enabled"}, .label = {}},
       Field{.property = "statusStorageEnabled", .key = {"bar", "statuses", "storage", "enabled"}, .label = {}},
       Field{.property = "statusHeadsetEnabled", .key = {"bar", "statuses", "headset", "enabled"}, .label = {}},
       Field{.property = "statusAudioEnabled", .key = {"bar", "statuses", "audio", "enabled"}, .label = {}},
       Field{.property = "statusBatteryEnabled", .key = {"bar", "statuses", "battery", "enabled"}, .label = {}},
-      Field{.property = "statusNotificationsEnabled",
-            .key = {"bar", "statuses", "notifications", "enabled"},
-            .label = {}},
-      Field{.property = "statusKeyboardLayoutEnabled",
-            .key = {"bar", "statuses", "keyboard_layout", "enabled"},
-            .label = {}},
+      Field{
+          .property = "statusNotificationsEnabled",
+          .key = {"bar", "statuses", "notifications", "enabled"},
+          .label = {},
+      },
+      Field{
+          .property = "statusKeyboardLayoutEnabled",
+          .key = {"bar", "statuses", "keyboard_layout", "enabled"},
+          .label = {},
+      },
       Field{.property = "barFillWidth", .key = {"bar", "fill_width"}, .label = {}},
       Field{.property = "logoEnabled", .key = {"bar", "logo", "enabled"}, .label = {}},
       Field{.property = "workspacesEnabled", .key = {"bar", "workspaces", "enabled"}, .label = {}},
@@ -159,8 +165,9 @@ ShellConfigFileService::SaveResult ShellConfigFileService::save() {
   if (result.status != Config::SaveStatus::Success) {
     document_->report(result);
     error_ = document_->diagnostics();
-    if (calendarChanged && result.status == Config::SaveStatus::StorageFailure && result.diagnostics.empty())
+    if (calendarChanged && result.status == Config::SaveStatus::StorageFailure && result.diagnostics.empty()) {
       error_ = QObject::tr("Could not save calendars. Check the keyring and file permissions.");
+    }
     return result.status == Config::SaveStatus::Conflict ? SaveResult::Conflict : SaveResult::Error;
   }
   document_->accept(*result.snapshot);

@@ -22,9 +22,24 @@ ColumnLayout {
     ListModel {
         id: entries
         dynamicRoles: true
+        property var unfilteredRows: null
     }
 
     function populate(): void {
+        const previous = entries.unfilteredRows;
+        entries.unfilteredRows = results.filtering ? null : results.rows;
+        if (!results.filtering && previous && previous.length === results.rows.length &&
+                results.rows.every((row, i) => row.action === previous[i].action &&
+                    row.category === previous[i].category)) {
+            // Keep the view anchored while refreshing assignments and conflict indicators.
+            const byAction = new Map(results.rows.map(row => [row.action, row]));
+            for (let i = 0; i < entries.count; ++i) {
+                const record = entries.get(i).record;
+                if (!record.group)
+                    entries.setProperty(i, "record", byAction.get(record.action));
+            }
+            return;
+        }
         entries.clear();
         for (const category of new Set(results.rows.map(row => row.category))) {
             const members = results.rows.filter(row => row.category === category);

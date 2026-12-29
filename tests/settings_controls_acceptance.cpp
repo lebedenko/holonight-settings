@@ -17,6 +17,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QSignalSpy>
 #include <QSet>
 #include <QTest>
 #include <QTextStream>
@@ -439,6 +440,55 @@ void verifyShortcutRows(QQuickWindow* window, QQuickItem* list) {
   invoke(list, "positionViewAtBeginning");
   window->resize(924, 720);
   QTest::qWait(50);
+}
+
+void verifyShortcutScroll(QQuickWindow* window, QQuickItem* list) {
+  const auto waitForFrame = [window] {
+    QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+    window->update();
+    require(frame.wait(), "Render shortcut list");
+  };
+  waitForFrame();
+  invoke(list, "positionViewAtEnd");
+  invoke(named(list, "shortcutGroup-window"), "click");
+  const int expandedCount = list->property("count").toInt();
+  auto* row = shortcutItem(list, "shortcutRow-app.settings");
+  const int index = row->property("index").toInt();
+  set(list, "currentIndex", index);
+  set(list, "contentY", row->y() - (list->height() - row->height()) / 2);
+  list->forceActiveFocus();
+  const auto position = [&] { return shortcutItem(list, "shortcutRow-app.settings")->mapToItem(list, QPointF{}).y(); };
+  waitForFrame();
+  const auto before = position();
+  require(before > 0 && before + row->height() < list->height(), "Edit a shortcut inside the viewport");
+
+  auto* dialog = named(window, "shortcutEditor");
+  auto* recorder = named(window, "shortcutRecorder");
+  for (const bool apply : {false, true}) {
+    QTest::keyClick(window, Qt::Key_Return);
+    require(QTest::qWaitFor([&] { return dialog->property("opened").toBool(); }), "Open scrolled shortcut");
+    invoke(named(window, "addShortcut"), "click");
+    require(QTest::qWaitFor([&] { return recorder->property("opened").toBool(); }), "Open scrolled recorder");
+    if (apply) {
+      QTest::keyClick(window, Qt::Key_F9, Qt::ControlModifier | Qt::AltModifier);
+      invoke(named(window, "applyShortcut"), "click");
+    } else {
+      QTest::keyClick(window, Qt::Key_Escape);
+    }
+    require(QTest::qWaitFor([&] { return !recorder->property("visible").toBool() && list->hasActiveFocus(); }),
+            "Restore focus to scrolled list");
+    waitForFrame();
+    require(list->property("count").toInt() == expandedCount, "Keep shortcut categories expanded");
+    require(list->property("currentIndex").toInt() == index, "Keep edited shortcut selected");
+    require(qAbs(position() - before) < 1, qPrintable(QString("%1 moved shortcut from %2 to %3")
+                                                          .arg(apply ? "Assignment" : "Cancellation")
+                                                          .arg(before)
+                                                          .arg(position())));
+  }
+  require(named(list, "shortcutLabel-app.settings")->property("text").toString().contains("Ctrl+Alt+F9"),
+          "Show the assigned shortcut");
+  invoke(named(list, "shortcutGroup-window"), "click");
+  invoke(list, "positionViewAtBeginning");
 }
 
 void verifyShortcutMenu(QQuickWindow* window, QObject* menu, QQuickItem* anchor) {
@@ -1211,6 +1261,7 @@ void verify(QQuickWindow* window) {
     schemeFile.close();
     require(QTest::qWaitFor([&] { return popupColor() == originalColor; }), "Dark shortcut list");
   }
+  verifyShortcutScroll(window, shortcuts);
   auto choose = [&](const QString& title) {
     invoke(named(window, "createShortcut"), "click");
     auto* item = visibleText(window->contentItem(), title);

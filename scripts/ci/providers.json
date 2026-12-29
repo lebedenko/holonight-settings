@@ -1,23 +1,23 @@
 [
   {
     "name": "holonight-config",
-    "revision": "a6c5fe970a7a7315f28506940bf137f3bf4e924d"
+    "revision": "765a56d1213c0aef1e166d8f75c9d2b20ddc5677"
   },
   {
     "name": "holonight-system-services",
-    "revision": "4ebc39cc3709133c3f3b1bed59ba3b150d6846a3"
+    "revision": "e0c1d6e7dc6137752e1b219eb4df6d30b8ab41d3"
   },
   {
     "name": "holonight-qt",
-    "revision": "cc5b22b751885bccf176e25fd02a76bae641c107"
+    "revision": "6524ef657c8cc825e183a77674f69af96879aaa1"
   },
   {
     "name": "holonight-shell",
-    "revision": "574e9bc0bae319faffa877d15bfc4ef0ee338b6b",
+    "revision": "e83f3045421ba31ddfb7b1b5236d41c318beac6e",
     "subdirectory": "libs/holonight-shell-config"
   },
   {
     "name": "holonightd",
-    "revision": "4725f27f6b974306aa083e46ff543553e7bec962"
+    "revision": "7a5a27bcfcea850dd684a27260800fca11473b07"
   }
 ]

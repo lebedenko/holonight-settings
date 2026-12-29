@@ -6,6 +6,8 @@ struct zwp_keyboard_shortcuts_inhibitor_v1;
 class ShortcutRecorder : public QObject {
   Q_OBJECT
  public:
+  ShortcutRecorder() = default;
+  Q_DISABLE_COPY_MOVE(ShortcutRecorder)
   ~ShortcutRecorder() override;
   void start();
   void stop();
@@ -16,6 +18,6 @@ class ShortcutRecorder : public QObject {
   void cancelled();
 
  private:
-  bool eventFilter(QObject*, QEvent*) override;
+  bool eventFilter(QObject* watched, QEvent* event) override;
   zwp_keyboard_shortcuts_inhibitor_v1* inhibitor_ = nullptr;
 };

@@ -17,28 +17,28 @@ class ShortcutEditModel : public QObject {
   Q_PROPERTY(QVariantList applications READ applications NOTIFY changed)
  public:
   ShortcutEditModel();
-  bool managed() const { return draft_.enabled; }
-  void setManaged(bool);
-  bool dirty() const { return draft_ != baseline_; }
-  bool conflict() const { return dirty() && latest_.revision != document_.revision; }
-  QVariantMap conflictRow() const;
+  [[nodiscard]] bool managed() const { return draft_.enabled; }
+  void setManaged(bool enabled);
+  [[nodiscard]] bool dirty() const { return draft_ != baseline_; }
+  [[nodiscard]] bool conflict() const { return dirty() && latest_.revision != document_.revision; }
+  [[nodiscard]] QVariantMap conflictRow() const;
   void resolve(bool keep);
   void save();
-  QString status() const;
-  QVariantList rows() const;
-  QVariantList applications() const { return applications_; }
+  [[nodiscard]] QString status() const;
+  [[nodiscard]] QVariantList rows() const;
+  [[nodiscard]] QVariantList applications() const { return applications_; }
   Q_INVOKABLE void load();
   Q_INVOKABLE void record() { recorder_.start(); }
   Q_INVOKABLE void stop() { recorder_.stop(); }
-  Q_INVOKABLE void reset(QString id);
-  Q_INVOKABLE void remove(QString id, QString combo);
-  Q_INVOKABLE QString assign(QString id, QString previous, QString combo, bool approve);
-  Q_INVOKABLE QString command(QString id, QString name, QString line);
-  Q_INVOKABLE void addApplication(QString desktop);
+  Q_INVOKABLE void reset(const QString& actionId);
+  Q_INVOKABLE void remove(const QString& actionId, const QString& combo);
+  Q_INVOKABLE QString assign(const QString& actionId, const QString& previous, const QString& text, bool approve);
+  Q_INVOKABLE QString command(QString actionId, const QString& name, const QString& line);
+  Q_INVOKABLE void addApplication(const QString& desktop);
  signals:
   void changed();
   void saved(QString result);
-  void actionReady(QString id);
+  void actionReady(QString actionId);
   void preview(QString text);
   void captured(QString text);
   void cancelled();
@@ -57,5 +57,6 @@ class ShortcutEditModel : public QObject {
   void refresh();
   void inspect();
   void prune();
-  QStringList keys(QString id) const;
+  [[nodiscard]] QString replacementPrompt(const QString& owner, const QString& native, bool recognized) const;
+  [[nodiscard]] QStringList keys(const QString& actionId) const;
 };

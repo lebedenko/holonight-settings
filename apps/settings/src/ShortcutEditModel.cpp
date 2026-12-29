@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <QUuid>
 
+#include <array>
 #include <holonight_system/compositor/CompositorFactory.h>
 #include <holonight_system/compositor/KeyboardShortcuts.h>
 namespace C = HoloNight::Config;
@@ -19,56 +20,75 @@ namespace {
 QString q(const std::string& text) { return QString::fromStdString(text); }
 QString quotedCommand(const std::vector<std::string>& argv) {
   QStringList args;
-  for (const auto& arg : argv) args << "'" + q(arg).replace("'", "'\\''") + "'";
+  for (const auto& arg : argv) {
+    args << "'" + q(arg).replace("'", "'\\''") + "'";
+  }
   return args.join(' ');
 }
 QString helper() {
   auto local = QCoreApplication::applicationDirPath() + "/holonight-shortcut";
   return QFileInfo(local).isExecutable() ? local : QStandardPaths::findExecutable("holonight-shortcut");
 }
-QString read(QString path) {
-  QFile f(path);
-  return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString{};
+QString read(const QString& path) {
+  QFile file(path);
+  return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString{};
 }
-QString output(QString program, QStringList args) {
-  if (program.isEmpty()) return {};
-  QProcess p;
-  p.start(program, args);
-  if (!p.waitForFinished(2000) || p.exitStatus() != QProcess::NormalExit || p.exitCode()) return {};
-  return QString::fromUtf8(p.readAllStandardOutput());
+QString output(const QString& program, const QStringList& args) {
+  if (program.isEmpty()) {
+    return {};
+  }
+  QProcess process;
+  process.start(program, args);
+  if (!process.waitForFinished(2000) || process.exitStatus() != QProcess::NormalExit || (process.exitCode() != 0)) {
+    return {};
+  }
+  return QString::fromUtf8(process.readAllStandardOutput());
 }
-QString title(QString id) {
-  static const QMap<QString, QString> titles{{"shell.launcher", QObject::tr("Toggle launcher")},
-                                             {"shell.clipboard", QObject::tr("Toggle clipboard")},
-                                             {"shell.workspace-overview", QObject::tr("Toggle workspace overview")},
-                                             {"shell.window-overview", QObject::tr("Toggle window overview")},
-                                             {"shell.sidebar", QObject::tr("Open sidebar")},
-                                             {"app.files", QObject::tr("Files")},
-                                             {"app.settings", QObject::tr("Settings")},
-                                             {"app.terminal", QObject::tr("Open Terminal")},
-                                             {"window.close", QObject::tr("Close window")},
-                                             {"window.minimize", QObject::tr("Minimize window")},
-                                             {"window.maximize", QObject::tr("Maximize window")},
-                                             {"window.fullscreen", QObject::tr("Toggle fullscreen")},
-                                             {"window.next", QObject::tr("Next window")},
-                                             {"window.previous", QObject::tr("Previous window")},
-                                             {"window.show-desktop", QObject::tr("Show desktop")},
-                                             {"workspace.previous", QObject::tr("Previous workspace")},
-                                             {"workspace.next", QObject::tr("Next workspace")},
-                                             {"window.focus.left", QObject::tr("Focus left")},
-                                             {"window.focus.right", QObject::tr("Focus right")},
-                                             {"window.focus.up", QObject::tr("Focus up")},
-                                             {"window.focus.down", QObject::tr("Focus down")}};
-  if (id.startsWith("workspace.activate.")) return QObject::tr("Switch to workspace %1").arg(id.section('.', -1));
-  if (id.startsWith("workspace.move-window."))
-    return QObject::tr("Move window to workspace %1").arg(id.section('.', -1));
-  return titles.value(id, id);
+QString title(const QString& actionId) {
+  static const QMap<QString, QString> titles{
+      {"shell.launcher", QObject::tr("Toggle launcher")},
+      {"shell.clipboard", QObject::tr("Toggle clipboard")},
+      {"shell.workspace-overview", QObject::tr("Toggle workspace overview")},
+      {"shell.window-overview", QObject::tr("Toggle window overview")},
+      {"shell.sidebar", QObject::tr("Open sidebar")},
+      {"app.files", QObject::tr("Files")},
+      {"app.settings", QObject::tr("Settings")},
+      {"app.terminal", QObject::tr("Open Terminal")},
+      {"window.close", QObject::tr("Close window")},
+      {"window.minimize", QObject::tr("Minimize window")},
+      {"window.maximize", QObject::tr("Maximize window")},
+      {"window.fullscreen", QObject::tr("Toggle fullscreen")},
+      {"window.next", QObject::tr("Next window")},
+      {"window.previous", QObject::tr("Previous window")},
+      {"window.show-desktop", QObject::tr("Show desktop")},
+      {"workspace.previous", QObject::tr("Previous workspace")},
+      {"workspace.next", QObject::tr("Next workspace")},
+      {"window.focus.left", QObject::tr("Focus left")},
+      {"window.focus.right", QObject::tr("Focus right")},
+      {"window.focus.up", QObject::tr("Focus up")},
+      {"window.focus.down", QObject::tr("Focus down")},
+  };
+  if (actionId.startsWith("workspace.activate.")) {
+    return QObject::tr("Switch to workspace %1").arg(actionId.section('.', -1));
+  }
+  if (actionId.startsWith("workspace.move-window.")) {
+    return QObject::tr("Move window to workspace %1").arg(actionId.section('.', -1));
+  }
+  return titles.value(actionId, actionId);
 }
-QString category(QString id) {
-  if (id.startsWith("shell.")) return QObject::tr("HoloNight Shell");
-  if (id.startsWith("app.")) return QObject::tr("Applications");
-  if (id.startsWith("window.")) return QObject::tr("Windows");
-  if (id.startsWith("workspace.")) return QObject::tr("Workspaces");
+QString category(const QString& actionId) {
+  if (actionId.startsWith("shell.")) {
+    return QObject::tr("HoloNight Shell");
+  }
+  if (actionId.startsWith("app.")) {
+    return QObject::tr("Applications");
+  }
+  if (actionId.startsWith("window.")) {
+    return QObject::tr("Windows");
+  }
+  if (actionId.startsWith("workspace.")) {
+    return QObject::tr("Workspaces");
+  }
   return QObject::tr("Custom commands");
 }
 }  // namespace
@@ -82,7 +102,9 @@ ShortcutEditModel::ShortcutEditModel() {
 void ShortcutEditModel::load() {
   loaded_ = true;
   session_ = selectCompositorBackend(QProcessEnvironment::systemEnvironment());
-  if (session_ == "labwc" && qEnvironmentVariable("HOLONIGHT_LABWC_VARIANT") == "desktop") session_ = "desktop";
+  if (session_ == "labwc" && qEnvironmentVariable("HOLONIGHT_LABWC_VARIANT") == "desktop") {
+    session_ = "desktop";
+  }
   inspect();
   const QString executable = helper();
   if (!executable.isEmpty() && !scanning_) {
@@ -91,9 +113,13 @@ void ShortcutEditModel::load() {
     connect(scan, &QProcess::finished, this, [this, scan](int code, QProcess::ExitStatus status) {
       scanning_ = false;
       scan->deleteLater();
-      if (code || status != QProcess::NormalExit) return;
+      if (code || status != QProcess::NormalExit) {
+        return;
+      }
       const auto catalog = QJsonDocument::fromJson(scan->readAllStandardOutput());
-      if (!catalog.isArray()) return;
+      if (!catalog.isArray()) {
+        return;
+      }
       applications_ = catalog.array().toVariantList();
       appNames_.clear();
       for (const auto& item : applications_) {
@@ -103,7 +129,9 @@ void ShortcutEditModel::load() {
       emit changed();
     });
     connect(scan, &QProcess::errorOccurred, this, [this, scan](QProcess::ProcessError error) {
-      if (error != QProcess::FailedToStart) return;
+      if (error != QProcess::FailedToStart) {
+        return;
+      }
       scanning_ = false;
       scan->deleteLater();
     });
@@ -115,24 +143,38 @@ void ShortcutEditModel::load() {
 void ShortcutEditModel::inspect() {
   auto dir = qEnvironmentVariable("HOLONIGHT_SESSION_RUN_DIR");
   auto path = dir.isEmpty() ? QString{} : read(dir + "/shortcuts.native");
-  source_ = path == ":bundled:" ? path : QDir::isAbsolutePath(path) ? read(path) : QString{};
+  if (path == ":bundled:") {
+    source_ = path;
+  } else {
+    source_ = QDir::isAbsolutePath(path) ? read(path) : QString{};
+  }
   bool optionsKnown = true;
   bool layoutToggle = source_.contains("grp:win_space_toggle");
   if (session_ == "hyprland" && path != ":bundled:") {
     auto ipc = output("hyprctl", {"-j", "binds"});
-    if (QJsonDocument::fromJson(ipc.toUtf8()).isArray()) source_ = ipc;
+    if (QJsonDocument::fromJson(ipc.toUtf8()).isArray()) {
+      source_ = std::move(ipc);
+    }
     const auto options = output("hyprctl", {"-j", "getoption", "input:kb_options"});
     const auto value = QJsonDocument::fromJson(options.toUtf8()).object().value("str");
     optionsKnown = value.isString();
-    if (optionsKnown) layoutToggle = value.toString().split(',').contains("grp:win_space_toggle");
+    if (optionsKnown) {
+      layoutToggle = value.toString().split(',').contains("grp:win_space_toggle");
+    }
   }
   native_ = K::inspect(session_, source_, &complete_);
-  if (!optionsKnown || (source_.isEmpty() && session_ != "desktop" && session_ != "labwc")) complete_ = false;
+  if (!optionsKnown || (source_.isEmpty() && session_ != "desktop" && session_ != "labwc")) {
+    complete_ = false;
+  }
   reserved_ = K::layoutShortcut(session_);
-  if (layoutToggle) reserved_ = "Super+space";
+  if (layoutToggle) {
+    reserved_ = "Super+space";
+  }
 }
 void ShortcutEditModel::refresh() {
-  if (applying_) return;
+  if (applying_) {
+    return;
+  }
   auto path = C::resolveShortcutsPath();
   auto doc = path ? C::readDocument(*path.value) : C::Result<Document>{};
   auto profile = doc ? C::decodeShortcuts(*doc.value) : C::Result<Profile>{};
@@ -149,183 +191,287 @@ void ShortcutEditModel::refresh() {
   }
   QString file = q(path.value->string());
   auto parent = QFileInfo(file).absoluteDir();
-  while (!parent.exists() && !parent.isRoot()) parent = QFileInfo(parent.absolutePath()).absoluteDir();
+  while (!parent.exists() && !parent.isRoot()) {
+    parent = QFileInfo(parent.absolutePath()).absoluteDir();
+  }
   if (!watcher_.directories().contains(parent.path())) {
-    if (!watcher_.directories().empty()) watcher_.removePaths(watcher_.directories());
+    if (!watcher_.directories().empty()) {
+      watcher_.removePaths(watcher_.directories());
+    }
     watcher_.addPath(parent.path());
   }
-  if (latest_.revision.exists && !watcher_.files().contains(file)) watcher_.addPath(file);
+  if (latest_.revision.exists && !watcher_.files().contains(file)) {
+    watcher_.addPath(file);
+  }
   emit changed();
 }
 void ShortcutEditModel::resolve(bool keep) {
-  if (!loaded_) return;
+  if (!loaded_) {
+    return;
+  }
   refresh();
   if (!error_.isEmpty()) {
-    if (!keep) draft_ = baseline_;
+    if (!keep) {
+      draft_ = baseline_;
+    }
     emit changed();
     return;
   }
   document_ = latest_;
   baseline_ = *C::decodeShortcuts(document_).value;
-  if (!keep) draft_ = baseline_;
+  if (!keep) {
+    draft_ = baseline_;
+  }
   emit changed();
 }
+namespace {
+std::map<std::string, QString> actionNames(const std::array<const C::ShortcutProfile*, 3>& profiles,
+                                           const QMap<QString, QString>& appNames, QMap<QString, int>& counts) {
+  // All commands and application entries have a binding, even when disabled.
+  std::map<std::string, QString> names;
+  for (const auto* profile : profiles) {
+    for (const auto& [actionId, keys] : profile->bindings) {
+      if (names.contains(actionId)) {
+        continue;
+      }
+      QString name = title(q(actionId));
+      if (profile->names.contains(actionId)) {
+        name = q(profile->names.at(actionId));
+      }
+      if (profile->applications.contains(actionId)) {
+        const auto desktop = q(profile->applications.at(actionId));
+        name = appNames.value(desktop, desktop);
+      }
+      names[actionId] = name;
+      ++counts[name];
+    }
+  }
+  return names;
+}
+
+void compareAction(const std::string& actionId, const auto& compare, const auto& add, bool command, bool application,
+                   const QMap<QString, QString>& appNames) {
+  using Profile = C::ShortcutProfile;
+  const auto absent = ShortcutEditModel::tr("Not present");
+  if (command || application) {
+    add(compare(ShortcutEditModel::tr("Action"), [&](const Profile& profile) {
+      return profile.bindings.contains(actionId) ? ShortcutEditModel::tr("Present") : absent;
+    }));
+  }
+  if (command) {
+    add(compare(ShortcutEditModel::tr("Action name"), [&](const Profile& profile) {
+      return profile.names.contains(actionId) ? q(profile.names.at(actionId)) : absent;
+    }));
+  }
+  if (application) {
+    add(compare(ShortcutEditModel::tr("Application"), [&](const Profile& profile) {
+      if (!profile.applications.contains(actionId)) {
+        return ShortcutEditModel::tr("Not present");
+      }
+      auto desktop = q(profile.applications.at(actionId));
+      return appNames.contains(desktop) ? ShortcutEditModel::tr("%1 (%2)").arg(appNames[desktop], desktop) : desktop;
+    }));
+  }
+}
+void compareKeys(const std::string& actionId, const auto& compare, const auto& add, bool custom) {
+  using Profile = C::ShortcutProfile;
+  const auto absent = ShortcutEditModel::tr("Not present");
+  std::set<std::string> keys;
+  add(compare(ShortcutEditModel::tr("Shortcuts"), [&](const Profile& profile) -> QVariant {
+    if (!profile.bindings.contains(actionId)) {
+      return custom ? absent : ShortcutEditModel::tr("Use defaults");
+    }
+    const auto& alternatives = profile.bindings.at(actionId);
+    if (alternatives.empty()) {
+      return ShortcutEditModel::tr("Disabled");
+    }
+    QStringList result;
+    for (const auto& key : alternatives) {
+      result << q(key);
+      keys.insert(key);
+    }
+    return result;
+  }));
+  for (const auto& key : keys) {
+    add(compare(ShortcutEditModel::tr("Replacement approval"),
+                [&](const Profile& profile) {
+                  return profile.approved.contains(key) ? ShortcutEditModel::tr("Approved")
+                                                        : ShortcutEditModel::tr("Not approved");
+                },
+                {{"combination", q(key)}}));
+  }
+}
+void compareCommand(const std::string& actionId, const auto& compare, const auto& add, const auto& profiles,
+                    const C::ShortcutProfile& baseline) {
+  using Profile = C::ShortcutProfile;
+  const auto absent = ShortcutEditModel::tr("Not present");
+
+  auto field = compare(ShortcutEditModel::tr("Command"), [&](const Profile& profile) {
+    if (!profile.commands.contains(actionId)) {
+      return baseline.commands.contains(actionId) ? ShortcutEditModel::tr("Removed") : absent;
+    }
+    if (!baseline.commands.contains(actionId)) {
+      return ShortcutEditModel::tr("Added");
+    }
+    return profile.commands.at(actionId) == baseline.commands.at(actionId) ? ShortcutEditModel::tr("Unchanged")
+                                                                           : ShortcutEditModel::tr("Modified");
+  });
+  if (!field.isEmpty()) {
+    QStringList lines;
+    for (const auto* profile : profiles) {
+      lines << (profile->commands.contains(actionId) ? quotedCommand(profile->commands.at(actionId)) : absent);
+    }
+    field.insert("commands", lines);
+    add(field);
+  }
+}
+}  // namespace
 QVariantMap ShortcutEditModel::conflictRow() const {
   const auto decoded = C::decodeShortcuts(latest_);
   const auto& disk = *decoded.value;
-  const Profile* profiles[] = {&baseline_, &disk, &draft_};
+  const std::array<const Profile*, 3> profiles = {&baseline_, &disk, &draft_};
   QVariantList changes;
   auto compare = [&](const QString& label, auto value, QVariantMap field = {}) {
     QVariantList values{value(baseline_), value(disk), value(draft_)};
-    if (values[0] == values[1] && values[0] == values[2]) return QVariantMap{};
+    if (values[0] == values[1] && values[0] == values[2]) {
+      return QVariantMap{};
+    }
     field.insert("label", label);
     field.insert("values", values);
     return field;
   };
-  auto management = compare(tr("Management"), [](const Profile& p) { return p.enabled ? tr("On") : tr("Off"); });
-  if (!management.isEmpty()) changes.append(QVariantMap{{"name", QString{}}, {"fields", QVariantList{management}}});
-
-  // All commands and application entries have a binding, even when disabled.
-  std::map<std::string, QString> names;
-  QMap<QString, int> counts;
-  for (auto* profile : profiles) {
-    for (const auto& [id, keys] : profile->bindings) {
-      if (names.contains(id)) continue;
-      QString name = title(q(id));
-      if (profile->names.contains(id)) name = q(profile->names.at(id));
-      if (profile->applications.contains(id)) {
-        const auto desktop = q(profile->applications.at(id));
-        name = appNames_.value(desktop, desktop);
-      }
-      names[id] = name;
-      ++counts[name];
-    }
+  auto management =
+      compare(tr("Management"), [](const Profile& profile) { return profile.enabled ? tr("On") : tr("Off"); });
+  if (!management.isEmpty()) {
+    changes.append(QVariantMap{{"name", QString{}}, {"fields", QVariantList{management}}});
   }
-  const auto absent = tr("Not present");
-  for (const auto& [id, name] : names) {
+
+  QMap<QString, int> counts;
+  const auto names = actionNames(profiles, appNames_, counts);
+  for (const auto& [actionId, name] : names) {
     QVariantList fields;
     auto add = [&](const QVariantMap& field) {
-      if (!field.isEmpty()) fields.append(field);
-    };
-    const bool command = std::ranges::any_of(profiles, [&](auto* p) { return p->commands.contains(id); });
-    const bool application = std::ranges::any_of(profiles, [&](auto* p) { return p->applications.contains(id); });
-    if (command || application)
-      add(compare(tr("Action"), [&](const Profile& p) { return p.bindings.contains(id) ? tr("Present") : absent; }));
-    if (command) {
-      add(compare(tr("Action name"),
-                  [&](const Profile& p) { return p.names.contains(id) ? q(p.names.at(id)) : absent; }));
-    }
-    if (application)
-      add(compare(tr("Application"), [&](const Profile& p) {
-        if (!p.applications.contains(id)) return absent;
-        auto desktop = q(p.applications.at(id));
-        return appNames_.contains(desktop) ? tr("%1 (%2)").arg(appNames_[desktop], desktop) : desktop;
-      }));
-    std::set<std::string> keys;
-    add(compare(tr("Shortcuts"), [&](const Profile& p) -> QVariant {
-      if (!p.bindings.contains(id)) return command || application ? absent : tr("Use defaults");
-      const auto& alternatives = p.bindings.at(id);
-      if (alternatives.empty()) return tr("Disabled");
-      QStringList result;
-      for (const auto& key : alternatives) {
-        result << q(key);
-        keys.insert(key);
-      }
-      return result;
-    }));
-    for (const auto& key : keys) {
-      add(compare(tr("Replacement approval"),
-                  [&](const Profile& p) { return p.approved.contains(key) ? tr("Approved") : tr("Not approved"); },
-                  {{"combination", q(key)}}));
-    }
-    if (command) {
-      auto field = compare(tr("Command"), [&](const Profile& p) {
-        if (!p.commands.contains(id)) return baseline_.commands.contains(id) ? tr("Removed") : absent;
-        if (!baseline_.commands.contains(id)) return tr("Added");
-        return p.commands.at(id) == baseline_.commands.at(id) ? tr("Unchanged") : tr("Modified");
-      });
       if (!field.isEmpty()) {
-        QStringList lines;
-        for (auto* p : profiles) lines << (p->commands.contains(id) ? quotedCommand(p->commands.at(id)) : absent);
-        field.insert("commands", lines);
-        add(field);
+        fields.append(field);
       }
+    };
+    const bool command =
+        std::ranges::any_of(profiles, [&](const auto* profile) { return profile->commands.contains(actionId); });
+    const bool application =
+        std::ranges::any_of(profiles, [&](const auto* profile) { return profile->applications.contains(actionId); });
+    compareAction(actionId, compare, add, command, application, appNames_);
+    compareKeys(actionId, compare, add, command || application);
+    if (command) {
+      compareCommand(actionId, compare, add, profiles, baseline_);
     }
-    if (!fields.empty())
+    if (!fields.empty()) {
       changes.append(QVariantMap{
-          {"action", q(id)}, {"name", counts[name] > 1 ? tr("%1 (%2)").arg(name, q(id)) : name}, {"fields", fields}});
+          {"action", q(actionId)},
+          {"name", counts[name] > 1 ? tr("%1 (%2)").arg(name, q(actionId)) : name},
+          {"fields", fields},
+      });
+    }
   }
-  return {{"domain", "Shortcuts"},
-          {"property", "profile"},
-          {"label", tr("Shortcut profile")},
-          {"sameSettings", baseline_ == disk},
-          {"changes", changes}};
+  return {
+      {"domain", "Shortcuts"},
+      {"property", "profile"},
+      {"label", tr("Shortcut profile")},
+      {"sameSettings", baseline_ == disk},
+      {"changes", changes},
+  };
 }
 QString ShortcutEditModel::status() const {
-  if (!error_.isEmpty()) return error_;
-  if (conflict()) return tr("Shortcuts changed on disk. Save to resolve or discard your edits.");
+  if (!error_.isEmpty()) {
+    return error_;
+  }
+  if (conflict()) {
+    return tr("Shortcuts changed on disk. Save to resolve or discard your edits.");
+  }
   QStringList info;
-  if (qEnvironmentVariableIsEmpty("HOLONIGHT_SESSION_RUN_DIR"))
+  if (qEnvironmentVariableIsEmpty("HOLONIGHT_SESSION_RUN_DIR")) {
     info << tr("Changes apply in a managed HoloNight session.");
-  if (!complete_) info << tr("Some native bindings could not be checked. Dynamic configuration may conflict.");
+  }
+  if (!complete_) {
+    info << tr("Some native bindings could not be checked. Dynamic configuration may conflict.");
+  }
   return info.join(" ");
 }
 void ShortcutEditModel::setManaged(bool enabled) {
   draft_.enabled = enabled;
   emit changed();
 }
-QStringList ShortcutEditModel::keys(QString id) const {
-  auto it = draft_.bindings.find(id.toStdString());
-  if (it == draft_.bindings.end()) {
-    auto result = native_.keys(id);
-    for (const auto& [other, list] : draft_.bindings)
-      for (const auto& key : list)
-        if (draft_.approved.contains(key)) result.removeAll(q(key));
+QStringList ShortcutEditModel::keys(const QString& actionId) const {
+  auto binding = draft_.bindings.find(actionId.toStdString());
+  if (binding == draft_.bindings.end()) {
+    auto result = native_.keys(actionId);
+    for (const auto& [other, list] : draft_.bindings) {
+      for (const auto& key : list) {
+        if (draft_.approved.contains(key)) {
+          result.removeAll(q(key));
+        }
+      }
+    }
     return result;
   }
   QStringList result;
-  for (const auto& key : it->second) result << q(key);
+  for (const auto& key : binding->second) {
+    result << q(key);
+  }
   return result;
 }
 QVariantList ShortcutEditModel::rows() const {
   QStringList ids = K::actions();
   QList<K::Binding> bindings;
-  for (const auto& [id, list] : draft_.bindings) {
-    if (!ids.contains(q(id))) ids << q(id);
-    for (const auto& key : list) bindings.append({q(id), q(key), draft_.approved.contains(key)});
+  for (const auto& [actionId, list] : draft_.bindings) {
+    if (!ids.contains(q(actionId))) {
+      ids << q(actionId);
+    }
+    for (const auto& key : list) {
+      bindings.append({.id = q(actionId), .combo = q(key), .approved = draft_.approved.contains(key)});
+    }
   }
   auto conflicts = K::render(session_, bindings, source_, reserved_).conflicts;
   QVariantList rows;
-  for (const auto& id : ids) {
-    auto key = id.toStdString();
-    QString name = title(id), line;
+  for (const auto& actionId : ids) {
+    auto key = actionId.toStdString();
+    QString name = title(actionId);
+    QString line;
     QStringList issues;
     if (draft_.applications.contains(key)) {
       auto desktop = q(draft_.applications.at(key));
       name = appNames_.value(desktop, desktop);
-      if (!scanning_ && !appNames_.contains(desktop)) issues << tr("Application unavailable");
+      if (!scanning_ && !appNames_.contains(desktop)) {
+        issues << tr("Application unavailable");
+      }
     }
     if (draft_.commands.contains(key)) {
       name = q(draft_.names.at(key));
       line = quotedCommand(draft_.commands.at(key));
     }
-    if (!K::available(session_, id)) issues << tr("Unavailable in this session");
-    auto combos = keys(id);
+    if (!K::available(session_, actionId)) {
+      issues << tr("Unavailable in this session");
+    }
+    auto combos = keys(actionId);
     const bool unavailable = !issues.isEmpty();
     const bool conflicting = std::ranges::any_of(combos, [&](const auto& combo) { return conflicts.contains(combo); });
-    for (const auto& combo : combos)
-      if (conflicts.contains(combo)) issues << tr("%1 inactive (%2)").arg(combo, title(conflicts[combo]));
-    rows.append(QVariantMap{{"action", id},
-                            {"name", name},
-                            {"category", category(id)},
-                            {"keys", combos},
-                            {"defaults", native_.keys(id)},
-                            {"unavailable", unavailable},
-                            {"conflicting", conflicting},
-                            {"line", line},
-                            {"issue", issues.join(" · ")},
-                            {"removable", draft_.commands.contains(key) || draft_.applications.contains(key)},
-                            {"overridden", draft_.bindings.contains(key)}});
+    for (const auto& combo : combos) {
+      if (conflicts.contains(combo)) {
+        issues << tr("%1 inactive (%2)").arg(combo, title(conflicts[combo]));
+      }
+    }
+    rows.append(QVariantMap{
+        {"action", actionId},
+        {"name", name},
+        {"category", category(actionId)},
+        {"keys", combos},
+        {"defaults", native_.keys(actionId)},
+        {"unavailable", unavailable},
+        {"conflicting", conflicting},
+        {"line", line},
+        {"issue", issues.join(" · ")},
+        {"removable", draft_.commands.contains(key) || draft_.applications.contains(key)},
+        {"overridden", draft_.bindings.contains(key)},
+    });
   }
   return rows;
 }
@@ -336,12 +482,12 @@ void ShortcutEditModel::prune() {
   });
   emit changed();
 }
-void ShortcutEditModel::reset(QString id) {
-  if (id.isEmpty()) {
+void ShortcutEditModel::reset(const QString& actionId) {
+  if (actionId.isEmpty()) {
     draft_ = Profile{};
     draft_.enabled = true;
   } else {
-    auto key = id.toStdString();
+    auto key = actionId.toStdString();
     draft_.bindings.erase(key);
     draft_.commands.erase(key);
     draft_.applications.erase(key);
@@ -349,56 +495,91 @@ void ShortcutEditModel::reset(QString id) {
   }
   prune();
 }
-void ShortcutEditModel::remove(QString id, QString combo) {
-  auto list = keys(id);
-  auto& out = draft_.bindings[id.toStdString()];
+void ShortcutEditModel::remove(const QString& actionId, const QString& combo) {
+  auto list = keys(actionId);
+  auto& out = draft_.bindings[actionId.toStdString()];
   out.clear();
-  if (!combo.isEmpty())
-    for (const auto& item : list)
-      if (item != combo) out.push_back(item.toStdString());
+  if (!combo.isEmpty()) {
+    for (const auto& item : list) {
+      if (item != combo) {
+        out.push_back(item.toStdString());
+      }
+    }
+  }
   prune();
 }
-QString ShortcutEditModel::assign(QString id, QString previous, QString text, bool approve) {
+QString ShortcutEditModel::replacementPrompt(const QString& owner, const QString& native, bool recognized) const {
+  auto conflict = owner.isEmpty() ? title(native) : title(owner);
+  if (owner.isEmpty() && session_ == "hyprland" && !recognized && conflict == native) {
+    conflict = tr("a personal Hyprland shortcut");
+  }
+  for (const auto& row : rows()) {
+    if (row.toMap()["action"].toString() == owner) {
+      conflict = row.toMap()["name"].toString();
+    }
+  }
+  return "replace:" + conflict;
+}
+QString ShortcutEditModel::assign(const QString& actionId, const QString& previous, const QString& text, bool approve) {
   auto result = C::normalizeShortcut(text.trimmed().toStdString());
-  if (!result) return tr("Enter a single key with optional modifiers.");
+  if (!result) {
+    return tr("Enter a single key with optional modifiers.");
+  }
   auto combo = q(*result.value);
-  if (combo == reserved_) return tr("Reserved for keyboard layout switching.");
-  auto list = keys(id);
-  if (list.contains(combo) && combo != previous) return tr("Already assigned to this action.");
+  if (combo == reserved_) {
+    return tr("Reserved for keyboard layout switching.");
+  }
+  auto list = keys(actionId);
+  if (list.contains(combo) && combo != previous) {
+    return tr("Already assigned to this action.");
+  }
   QString owner;
-  for (const auto& [other, items] : draft_.bindings)
-    if (q(other) != id && std::ranges::find(items, *result.value) != items.end()) owner = q(other);
+  for (const auto& [other, items] : draft_.bindings) {
+    if (q(other) != actionId && std::ranges::find(items, *result.value) != items.end()) {
+      owner = q(other);
+    }
+  }
   auto native = native_.value(combo);
   const bool recognized = session_ == "labwc" || session_ == "desktop" || source_ == ":bundled:" ||
                           (session_ == "hyprland" && combo == "Super+Return" && native == "app.terminal");
-  if (!approve && (!owner.isEmpty() || (!native.isEmpty() && (!recognized || native != id)))) {
-    auto conflict = owner.isEmpty() ? title(native) : title(owner);
-    if (owner.isEmpty() && session_ == "hyprland" && !recognized && conflict == native)
-      conflict = tr("a personal Hyprland shortcut");
-    for (const auto& row : rows())
-      if (row.toMap()["action"].toString() == owner) conflict = row.toMap()["name"].toString();
-    return "replace:" + conflict;
+  if (!approve && (!owner.isEmpty() || (!native.isEmpty() && (!recognized || native != actionId)))) {
+    return replacementPrompt(owner, native, recognized);
   }
-  if (!owner.isEmpty()) std::erase(draft_.bindings[owner.toStdString()], *result.value);
-  if (approve) draft_.approved.insert(*result.value);
-  int index = list.indexOf(previous);
-  if (index < 0)
+  if (!owner.isEmpty()) {
+    std::erase(draft_.bindings[owner.toStdString()], *result.value);
+  }
+  if (approve) {
+    draft_.approved.insert(*result.value);
+  }
+  const auto index = list.indexOf(previous);
+  if (index < 0) {
     list << combo;
-  else
+  } else {
     list[index] = combo;
-  auto& out = draft_.bindings[id.toStdString()];
+  }
+  auto& out = draft_.bindings[actionId.toStdString()];
   out.clear();
-  for (const auto& item : list) out.push_back(item.toStdString());
+  for (const auto& item : list) {
+    out.push_back(item.toStdString());
+  }
   prune();
   return {};
 }
-QString ShortcutEditModel::command(QString id, QString name, QString line) {
+QString ShortcutEditModel::command(QString actionId, const QString& name, const QString& line) {
   auto parsed = C::parseShortcutCommand(line.toStdString());
-  if (!parsed) return q(parsed.diagnostics.front().message);
-  if (name.trimmed().isEmpty()) return tr("Enter a command name.");
-  if (!id.isEmpty() && !draft_.commands.contains(id.toStdString())) return tr("This command has been removed.");
-  if (id.isEmpty()) id = "custom." + QUuid::createUuid().toString(QUuid::WithoutBraces);
-  auto key = id.toStdString();
+  if (!parsed) {
+    return q(parsed.diagnostics.front().message);
+  }
+  if (name.trimmed().isEmpty()) {
+    return tr("Enter a command name.");
+  }
+  if (!actionId.isEmpty() && !draft_.commands.contains(actionId.toStdString())) {
+    return tr("This command has been removed.");
+  }
+  if (actionId.isEmpty()) {
+    actionId = "custom." + QUuid::createUuid().toString(QUuid::WithoutBraces);
+  }
+  auto key = actionId.toStdString();
   draft_.commands[key] = *parsed.value;
   draft_.names[key] = name.trimmed().toStdString();
   draft_.bindings.try_emplace(key);
@@ -406,13 +587,16 @@ QString ShortcutEditModel::command(QString id, QString name, QString line) {
   emit actionReady(q(key));
   return {};
 }
-void ShortcutEditModel::addApplication(QString desktop) {
-  if (!appNames_.contains(desktop)) return;
-  for (const auto& [id, app] : draft_.applications)
+void ShortcutEditModel::addApplication(const QString& desktop) {
+  if (!appNames_.contains(desktop)) {
+    return;
+  }
+  for (const auto& [actionId, app] : draft_.applications) {
     if (q(app) == desktop) {
-      emit actionReady(q(id));
+      emit actionReady(q(actionId));
       return;
     }
+  }
   auto key = ("app." + QUuid::createUuid().toString(QUuid::WithoutBraces)).toStdString();
   draft_.applications[key] = desktop.toStdString();
   draft_.bindings.try_emplace(key);
@@ -427,7 +611,7 @@ void ShortcutEditModel::save() {
   }
   inspect();
   auto staged = C::stageShortcuts(document_, draft_);
-  auto finish = [this, staged, submitted = draft_](int code, QString diagnostic) {
+  auto finish = [this, staged, submitted = draft_](int code, const QString& diagnostic) {
     applying_ = false;
     const auto& result = staged.result;
     QString message;
@@ -461,7 +645,9 @@ void ShortcutEditModel::save() {
     finish(status == QProcess::NormalExit ? code : 1, QString::fromUtf8(process->readAllStandardError()));
   });
   connect(process, &QProcess::errorOccurred, this, [process, finish](QProcess::ProcessError error) {
-    if (error != QProcess::FailedToStart) return;
+    if (error != QProcess::FailedToStart) {
+      return;
+    }
     process->deleteLater();
     finish(1, process->errorString());
   });

@@ -21,21 +21,25 @@ struct ShortcutTest : testing::Test {
     qputenv("PATH", dir.path().toUtf8());
   }
   void TearDown() override {
-    for (auto key :
+    for (const auto* key :
          {"XDG_CONFIG_HOME", "XDG_CURRENT_DESKTOP", "HOLONIGHT_LABWC_VARIANT", "HOLONIGHT_SESSION_RUN_DIR", "PATH"}) {
-      if (original.contains(key))
+      if (original.contains(key)) {
         qputenv(key, original.value(key).toUtf8());
-      else
+      } else {
         qunsetenv(key);
+      }
     }
   }
 };
 TEST_F(ShortcutTest, OpenTerminalIsRestorable) {
   ShortcutEditModel model;
   model.load();
-  auto terminal = [&]() {
-    for (const auto& item : model.rows())
-      if (item.toMap()["action"] == "app.terminal") return item.toMap();
+  auto terminal = [&] {
+    for (const auto& item : model.rows()) {
+      if (item.toMap()["action"] == "app.terminal") {
+        return item.toMap();
+      }
+    }
     return QVariantMap{};
   };
   EXPECT_EQ(terminal()["name"].toString(), "Open Terminal");
@@ -111,12 +115,13 @@ fi
   ShortcutEditModel model;
   model.load();
   auto issue = [&](bool conflicting) {
-    for (const auto& row : model.rows())
+    for (const auto& row : model.rows()) {
       if (row.toMap()["action"] == "shell.clipboard") {
         EXPECT_EQ(row.toMap()["conflicting"].toBool(), conflicting);
         EXPECT_FALSE(row.toMap()["unavailable"].toBool());
         return row.toMap()["issue"].toString();
       }
+    }
     return QString("missing");
   };
   EXPECT_EQ(issue(true), "Super+v inactive (HL.Dispatcher(float))");
@@ -160,11 +165,16 @@ void writeProfile(const C::ShortcutProfile& profile) {
   ASSERT_EQ(C::stageShortcuts(*doc.value, profile).result.status, C::SaveStatus::Success);
 }
 
-QVariantMap field(const ShortcutEditModel& model, QString action, QString label) {
+QVariantMap field(const ShortcutEditModel& model, const QString& action, const QString& label) {
   for (const auto& group : model.conflictRow()["changes"].toList()) {
-    if (group.toMap()["action"].toString() != action) continue;
-    for (const auto& item : group.toMap()["fields"].toList())
-      if (item.toMap()["label"] == label) return item.toMap();
+    if (group.toMap()["action"].toString() != action) {
+      continue;
+    }
+    for (const auto& item : group.toMap()["fields"].toList()) {
+      if (item.toMap()["label"] == label) {
+        return item.toMap();
+      }
+    }
   }
   return {};
 }
@@ -206,28 +216,28 @@ TEST_F(ShortcutTest, ThreeNamesAndRepeatedExternalChanges) {
 }
 
 TEST_F(ShortcutTest, ProfileFieldsAndActionIdentity) {
-  C::ShortcutProfile p;
-  p.bindings["window.close"] = {"Alt+F4"};
-  p.approved.insert("Alt+F4");
-  p.bindings["app.test"] = {};
-  p.applications["app.test"] = "one.desktop";
-  p.bindings["custom.first"] = {};
-  p.names["custom.first"] = "Example";
-  p.commands["custom.first"] = {"echo", "original"};
-  writeProfile(p);
+  C::ShortcutProfile profile;
+  profile.bindings["window.close"] = {"Alt+F4"};
+  profile.approved.insert("Alt+F4");
+  profile.bindings["app.test"] = {};
+  profile.applications["app.test"] = "one.desktop";
+  profile.bindings["custom.first"] = {};
+  profile.names["custom.first"] = "Example";
+  profile.commands["custom.first"] = {"echo", "original"};
+  writeProfile(profile);
   ShortcutEditModel model;
   model.load();
   model.setManaged(true);
   model.reset("window.close");
   model.reset("custom.first");
-  p.bindings["window.close"] = {};
-  p.approved.clear();
-  p.applications["app.test"] = "two.desktop";
-  p.commands["custom.first"] = {"echo", "changed argument"};
-  p.bindings["custom.second"] = {};
-  p.names["custom.second"] = "Example";
-  p.commands["custom.second"] = {"echo"};
-  writeProfile(p);
+  profile.bindings["window.close"] = {};
+  profile.approved.clear();
+  profile.applications["app.test"] = "two.desktop";
+  profile.commands["custom.first"] = {"echo", "changed argument"};
+  profile.bindings["custom.second"] = {};
+  profile.names["custom.second"] = "Example";
+  profile.commands["custom.second"] = {"echo"};
+  writeProfile(profile);
   model.save();
   auto changes = model.conflictRow()["changes"].toList();
   ASSERT_EQ(changes.size(), 5);
@@ -302,7 +312,8 @@ TEST_F(ShortcutTest, CommentOnlyRevisionStillShowsDraft) {
 }
 TEST_F(ShortcutTest, PhysicalPositionIgnoresGroupShiftAndRepeat) {
   ShortcutRecorder recorder;
-  QSignalSpy captured(&recorder, &ShortcutRecorder::captured), cancelled(&recorder, &ShortcutRecorder::cancelled);
+  QSignalSpy captured(&recorder, &ShortcutRecorder::captured);
+  QSignalSpy cancelled(&recorder, &ShortcutRecorder::cancelled);
   recorder.start();
   QKeyEvent repeat(QEvent::KeyPress, Qt::Key_A, Qt::ShiftModifier, 38, 65, 0, {}, true);
   QCoreApplication::sendEvent(qGuiApp, &repeat);

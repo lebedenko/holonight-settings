@@ -20,7 +20,7 @@ T.CheckDelegate {
     readonly property color surfacePressedColor: root.tokens.surfacePressed
     readonly property color borderPassiveColor: root.tokens.borderPassive
     readonly property color primaryColor: root.tokens.primary
-    readonly property color onPrimaryColor: root.tokens.onPrimary
+    readonly property color primaryForegroundColor: root.tokens.onPrimary
     readonly property color selectionIndicatorColor: root.tokens.selectionIndicator
     readonly property color disabledOverlayColor: root.tokens.disabledOverlay
     readonly property color accentColor: root.tokens.accent
@@ -113,7 +113,7 @@ T.CheckDelegate {
                 preferredRendererType: Shape.CurveRenderer
 
                 ShapePath {
-                    strokeColor: root.onPrimaryColor
+                    strokeColor: root.primaryForegroundColor
                     strokeWidth: HnMetrics.borderWidth * 2
                     fillColor: "transparent"
                     capStyle: ShapePath.RoundCap

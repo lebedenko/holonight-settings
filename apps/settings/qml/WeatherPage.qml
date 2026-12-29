@@ -37,7 +37,7 @@ Flickable {
         }
     }
 
-    contentHeight: contentItem.implicitHeight
+    contentHeight: pageContent.implicitHeight
     contentWidth: width
     clip: true
 
@@ -78,7 +78,7 @@ Flickable {
     }
 
     Item {
-        id: contentItem
+        id: pageContent
 
         width: root.width
         implicitHeight: content.implicitHeight + 48

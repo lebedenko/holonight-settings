@@ -12,7 +12,8 @@ HnApplicationWindow {
     required property WallpaperModel browser
     required property WallpaperFilter wallpapers
     readonly property var details: {
-        browser.loading;
+        // Re-evaluate details when the asynchronous wallpaper scan finishes.
+        void browser.loading;
         return browser.details(controller.selectedPath);
     }
     visible: true

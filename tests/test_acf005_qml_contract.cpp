@@ -71,9 +71,13 @@ TEST(Acf005QmlContractTest, LegacyControlsAndDuplicateActionsAreAbsent) {
   EXPECT_TRUE(footer.contains(QStringLiteral("Accept external")));
   EXPECT_FALSE(footer.contains(QStringLiteral("Overwrite")));
   EXPECT_TRUE(footer.contains(QStringLiteral("Keep pending")));
-  EXPECT_TRUE(footer.contains(QStringLiteral("Cancel")));
-  EXPECT_TRUE(footer.contains(QStringLiteral("surfaceRole: HnSurfaceRole.Popup")));
-  EXPECT_TRUE(footer.contains(QStringLiteral("fillColor: HoloniightPalette.surfaceRaised")));
+  EXPECT_TRUE(footer.contains(QStringLiteral("SettingsDialog {")));
+  const QString dialog = readProjectFile("apps/settings/qml/SettingsDialog.qml");
+  EXPECT_TRUE(dialog.contains(QStringLiteral("dismissText: qsTr(\"Cancel\")")));
+  EXPECT_TRUE(dialog.contains(QStringLiteral("text: dialog.dismissText")));
+  EXPECT_TRUE(dialog.contains(QStringLiteral("dialog.reject()")));
+  EXPECT_TRUE(dialog.contains(QStringLiteral("surfaceRole: HnSurfaceRole.Popup")));
+  EXPECT_TRUE(dialog.contains(QStringLiteral("fillColor: HoloniightPalette.surfaceRaised")));
 }
 
 TEST(Acf005QmlContractTest, PagesReceiveOnlyTheirOwningDomainModel) {

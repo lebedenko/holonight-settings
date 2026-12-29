@@ -19,7 +19,7 @@ Flickable {
     readonly property real rowHorizontalPadding: 16
     readonly property real inlineControlWidth: Math.max(180, Math.min(420, (width - 80) * 0.55))
 
-    contentHeight: contentItem.implicitHeight
+    contentHeight: pageContent.implicitHeight
     contentWidth: width
     clip: true
 
@@ -73,7 +73,7 @@ Flickable {
     }
 
     Item {
-        id: contentItem
+        id: pageContent
 
         width: root.width
         implicitHeight: content.implicitHeight + 48

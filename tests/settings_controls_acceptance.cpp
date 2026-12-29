@@ -7,18 +7,18 @@
 #include <QAccessible>
 #include <QDBusConnection>
 #include <QDir>
-#include <QJsonDocument>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QIcon>
 #include <QJSValue>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
-#include <QSignalSpy>
 #include <QSet>
+#include <QSignalSpy>
 #include <QTest>
 #include <QTextStream>
 #include <QWheelEvent>
@@ -133,7 +133,8 @@ void shortcutLabel(QObject* root, const char* name, const QString& text, const Q
   QCoreApplication::processEvents();
   auto* label = named(root, name);
   auto* accessible = QAccessible::queryAccessibleInterface(label);
-  require(accessible && accessible->text(QAccessible::Name) == spoken, qPrintable("Accessible " + QString(name)));
+  require((accessible != nullptr) && accessible->text(QAccessible::Name) == spoken,
+          qPrintable("Accessible " + QString(name)));
   require(label->property("text").toString() == text, name);
 }
 
@@ -146,20 +147,26 @@ class NotificationFixture : public QObject {
   bool reject = false;
 
  public Q_SLOTS:
-  QString Snapshot() const {
-    const QVariantMap data{{"daemonConflict", !rule.isEmpty()},
-                           {"daemonConflictOwner", "fixture-daemon"},
-                           {"rules", rule.isEmpty() ? QVariantList{} : QVariantList{rule}}};
+  [[nodiscard]] QString Snapshot() const {
+    const QVariantMap data{
+        {"daemonConflict", !rule.isEmpty()},
+        {"daemonConflictOwner", "fixture-daemon"},
+        {"rules", rule.isEmpty() ? QVariantList{} : QVariantList{rule}},
+    };
     return QString::fromUtf8(QJsonDocument::fromVariant(data).toJson());
   }
   bool SetEnabled(const QString& app, bool enabled) {
-    if (reject || app != "mail-id") return false;
+    if (reject || app != "mail-id") {
+      return false;
+    }
     rule["enabled"] = enabled;
     emit Changed();
     return true;
   }
   bool SetUrgencyFilter(const QString& app, int filter) {
-    if (app != "mail-id") return false;
+    if (app != "mail-id") {
+      return false;
+    }
     rule["urgencyFilter"] = filter;
     emit Changed();
     return true;
@@ -174,17 +181,21 @@ void verifyNotifications(QQuickWindow* window) {
   NotificationFixture shell;
   constexpr auto service = "org.holonight.Shell";
   require(bus.registerObject("/org/holonight/Shell/NotificationSettings1", &shell,
-                             QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals), "Export rules");
+                             QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals),
+          "Export rules");
   auto* error = named(window, "notificationError");
   auto* empty = named(window, "notificationEmptyState");
   auto* conflict = named(window, "notificationConflict");
   require(QTest::qWaitFor([&] { return error->property("visible").toBool(); }), "Shell unavailable");
-  require(!window->findChild<QObject*>("settingsPreviewFrame") &&
-              !named(window, "settingsFooter")->property("visible").toBool(), "Immediate page layout");
+  require((window->findChild<QObject*>("settingsPreviewFrame") == nullptr) &&
+              !named(window, "settingsFooter")->property("visible").toBool(),
+          "Immediate page layout");
   require(bus.registerService(service), "Start Shell");
   require(QTest::qWaitFor([&] { return empty->property("visible").toBool(); }), "No apps");
-  shell.rule = {{"appName", "mail-id"}, {"displayName", "Mail"}, {"displayIcon", "mail-client"},
-                {"enabled", true}, {"urgencyFilter", 0}};
+  shell.rule = {
+      {"appName", "mail-id"}, {"displayName", "Mail"}, {"displayIcon", "mail-client"},
+      {"enabled", true},      {"urgencyFilter", 0},
+  };
   emit shell.Changed();
   require(QTest::qWaitFor([&] { return conflict->property("visible").toBool(); }), "Missing diagnostic");
   require(conflict->property("rawText").toString().contains("fixture-daemon"), "Missing daemon name");
@@ -230,13 +241,14 @@ void verifyCalendar(QQuickWindow* window) {
   file.close();
   require(QTest::qWaitFor([&] { return model->property("accounts").toList().size() == 2; }), "Calendar live reload");
   require(model->property("statuses").toMap().isEmpty(), "Expected Shell to be absent");
-  auto capture = [&](QString name) {
+  auto capture = [&](const QString& name) {
     QTest::qWait(300);
     const auto image = window->grabWindow();
     require(!image.isNull(), "Calendar failed to render");
-    if (qEnvironmentVariableIsSet("HOLONIGHT_CALENDAR_RENDER"))
+    if (qEnvironmentVariableIsSet("HOLONIGHT_CALENDAR_RENDER")) {
       require(image.save(qEnvironmentVariable("HOLONIGHT_CALENDAR_RENDER") + "/" + name + ".png"),
               "Save calendar evidence");
+    }
   };
   capture("dark");
   QFile scheme(qEnvironmentVariable("HOLONIGHT_APPEARANCE_FILE"));
@@ -384,23 +396,32 @@ void verifyWeather(QQuickWindow* window) {
 }
 
 QQuickItem* visibleText(QQuickItem* root, const QString& text) {
-  if (!root->isVisible()) return nullptr;
-  if (root->property("text").toString() == text) return root;
-  for (auto* child : root->childItems())
-    if (auto* match = visibleText(child, text)) return match;
+  if (!root->isVisible()) {
+    return nullptr;
+  }
+  if (root->property("text").toString() == text) {
+    return root;
+  }
+  for (auto* child : root->childItems()) {
+    if (auto* match = visibleText(child, text)) {
+      return match;
+    }
+  }
   return nullptr;
 }
 
 void capture(QQuickWindow* window, const QString& name) {
   const auto path = qEnvironmentVariable("HOLONIGHT_SHORTCUT_CAPTURES");
-  if (path.isEmpty()) return;
+  if (path.isEmpty()) {
+    return;
+  }
   QTest::qWait(200);
   require(window->grabWindow().save(path + "/" + name + ".png"), "Shortcut capture");
 }
 
 QQuickItem* shortcutItem(QObject* root, const char* name) {
   auto* item = qobject_cast<QQuickItem*>(named(root, name));
-  require(item, name);
+  require(item != nullptr, name);
   return item;
 }
 
@@ -420,8 +441,8 @@ void verifyShortcutRows(QQuickWindow* window, QQuickItem* list) {
 
   auto* app = shortcutItem(list, "shortcutGroup-app");
   auto position = [&] { return app->mapToItem(list, QPointF{}).y(); };
-  for (const auto y : {list->height() - app->height(), list->height() / 2, 0.0}) {
-    set(list, "contentY", app->y() - y);
+  for (const auto offset : {list->height() - app->height(), list->height() / 2, 0.0}) {
+    set(list, "contentY", app->y() - offset);
     QTest::qWait(50);
     for (int i = 0; i < 2; ++i) {
       const auto before = position();
@@ -455,7 +476,7 @@ void verifyShortcutScroll(QQuickWindow* window, QQuickItem* list) {
   auto* row = shortcutItem(list, "shortcutRow-app.settings");
   const int index = row->property("index").toInt();
   set(list, "currentIndex", index);
-  set(list, "contentY", row->y() - (list->height() - row->height()) / 2);
+  set(list, "contentY", row->y() - ((list->height() - row->height()) / 2));
   list->forceActiveFocus();
   const auto position = [&] { return shortcutItem(list, "shortcutRow-app.settings")->mapToItem(list, QPointF{}).y(); };
   waitForFrame();
@@ -505,8 +526,12 @@ void verifyShortcutMenu(QQuickWindow* window, QObject* menu, QQuickItem* anchor)
   auto* content = qobject_cast<QQuickItem*>(objectProperty(menu, "contentItem"));
   const bool add = menu->objectName() == "shortcutChoices";
   auto* longest = visibleText(content, add ? "Run custom command" : "Restore defaults");
-  require(longest && longest->width() >= longest->implicitWidth(), "Truncated shortcut menu item");
-  capture(window, add ? "add-menu" : above ? "row-above" : "row-below");
+  require((longest != nullptr) && longest->width() >= longest->implicitWidth(), "Truncated shortcut menu item");
+  if (add) {
+    capture(window, "add-menu");
+  } else {
+    capture(window, above ? "row-above" : "row-below");
+  }
   QTest::keyClick(window, Qt::Key_Escape);
   require(QTest::qWaitFor([&] { return !menu->property("visible").toBool(); }), "Dismiss shortcut menu");
 }
@@ -542,10 +567,12 @@ void verifyShortcutConflicts(QQuickWindow* window, ShortcutEditModel* editor) {
   require(editor->command("custom.test", "Shortcut test (draft)", "echo original").isEmpty(), "Draft rename");
   write("Shortcut test (disk)");
   open();
-  require(!find("Before: Shortcut test (external)"), "Baseline must start collapsed");
+  require(find("Before: Shortcut test (external)") == nullptr, "Baseline must start collapsed");
   click("Show baseline");
-  require(find("Action name") && find("Before: Shortcut test (external)") && find("External: Shortcut test (disk)") &&
-              find("Pending: Shortcut test (draft)") && !find("Shortcuts") && !find("Command"),
+  require((find("Action name") != nullptr) && (find("Before: Shortcut test (external)") != nullptr) &&
+              (find("External: Shortcut test (disk)") != nullptr) &&
+              (find("Pending: Shortcut test (draft)") != nullptr) && (find("Shortcuts") == nullptr) &&
+              (find("Command") == nullptr),
           "Name comparison");
   capture(window, "comparison");
   window->resize(1244, 800);
@@ -564,8 +591,8 @@ void verifyShortcutConflicts(QQuickWindow* window, ShortcutEditModel* editor) {
   open();
   click("Show baseline");
   auto* alternatives = find("Before: Super+F9 / Super+F10");
-  require(alternatives && find("External: Shortcut test (newer)") && find("Pending: Shortcut test (rollback)") &&
-              find("Pending: Super+F9"),
+  require((alternatives != nullptr) && (find("External: Shortcut test (newer)") != nullptr) &&
+              (find("Pending: Shortcut test (rollback)") != nullptr) && (find("Pending: Super+F9") != nullptr),
           "Rollback comparison");
   require(QAccessible::queryAccessibleInterface(alternatives)->text(QAccessible::Name) ==
               "Before: Super plus F9 or Super plus F10",
@@ -587,10 +614,11 @@ void verifyShortcutConflicts(QQuickWindow* window, ShortcutEditModel* editor) {
   auto* flick = objectProperty(content, "contentItem");
   require(QTest::qWaitFor([&] { return flick->property("contentHeight").toReal() > content->height(); }),
           "Expected scrolling");
-  require(find("Show commands") && find("External: Modified") && !find("Pending: 'echo' 'private draft'"),
+  require((find("Show commands") != nullptr) && (find("External: Modified") != nullptr) &&
+              (find("Pending: 'echo' 'private draft'") == nullptr),
           "Command concealment");
   auto* concealed = QAccessible::queryAccessibleInterface(find("External: Modified"));
-  require(concealed && concealed->text(QAccessible::Name) == "External: Modified" &&
+  require((concealed != nullptr) && concealed->text(QAccessible::Name) == "External: Modified" &&
               !concealed->text(QAccessible::Description).contains("private disk"),
           "Concealed command accessibility");
   const auto color = [&] { return find("External: Modified")->property("color").value<QColor>(); };
@@ -611,7 +639,9 @@ void verifyShortcutConflicts(QQuickWindow* window, ShortcutEditModel* editor) {
   switchScheme("light");
   require(QTest::qWaitFor([&] { return color() != darkText; }), "Open conflict did not follow light scheme");
   capture(window, "conflict-light");
-  for (int i = 0; i < 10 && !find("Show commands")->hasActiveFocus(); ++i) QTest::keyClick(window, Qt::Key_Tab);
+  for (int i = 0; i < 10 && !find("Show commands")->hasActiveFocus(); ++i) {
+    QTest::keyClick(window, Qt::Key_Tab);
+  }
   auto* toggle = find("Show commands");
   require(toggle->hasActiveFocus(), "Keyboard command focus");
   require(QTest::qWaitFor(
@@ -619,13 +649,14 @@ void verifyShortcutConflicts(QQuickWindow* window, ShortcutEditModel* editor) {
           "Keyboard focus below viewport");
   QTest::keyClick(window, Qt::Key_Space);
   click("Show baseline");
-  require(find("Hide commands") && find("Before: 'echo' 'original'") && find("External: 'echo' 'private disk'") &&
-              find("Pending: 'echo' 'private draft'"),
+  require((find("Hide commands") != nullptr) && (find("Before: 'echo' 'original'") != nullptr) &&
+              (find("External: 'echo' 'private disk'") != nullptr) &&
+              (find("Pending: 'echo' 'private draft'") != nullptr),
           "Command reveal");
   click("Hide commands");
   switchScheme("dark");
   require(QTest::qWaitFor([&] { return color() == darkText; }), "Open conflict did not follow dark scheme");
-  require(!find("External: 'echo' 'private disk'"), "Command hide");
+  require(find("External: 'echo' 'private disk'") == nullptr, "Command hide");
   click("Show commands");
   write("Updated");
   require(QTest::qWaitFor([&] { return find("External: Updated") && find("Show commands"); }),
@@ -645,221 +676,13 @@ void verifyShortcutConflicts(QQuickWindow* window, ShortcutEditModel* editor) {
   comments.write("\n# external comment\n");
   comments.close();
   open();
-  require(find("The file changed without changing shortcut settings.") && find("Management"), "Comment-only revision");
+  require((find("The file changed without changing shortcut settings.") != nullptr) && (find("Management") != nullptr),
+          "Comment-only revision");
   click("Accept external");
   closed();
 }
 
-void verify(QQuickWindow* window) {
-  require(QTest::qWaitForWindowExposed(window), "Settings window was not exposed");
-  const bool holonight = qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE") != QStringLiteral("Fusion");
-  const QString style = holonight ? QStringLiteral("/Holonight/") : QStringLiteral("/QtQuick/Controls/Fusion/");
-  const auto pages = named(window, "settingsNavPanel")->property("pages").value<QJSValue>().toVariant().toList();
-  require(!pages.isEmpty(), "Settings navigation is missing");
-  for (const auto& entry : pages) {
-    require(entry.toMap().value(QStringLiteral("key")).toString() != QStringLiteral("profile"),
-            "Profile navigation must be hidden without AccountsService");
-  }
-  auto* stack = named(window, "settingsContentStack");
-  auto* appearance = objectProperty(window, "appearanceModel");
-  auto* shell = objectProperty(window, "shellModel");
-  auto* coordinator = objectProperty(window, "saveCoordinator");
-  const auto page = [&](const char* key) {
-    set(window, "currentPage", QString::fromLatin1(key));
-    require(QTest::qWaitFor(
-                [&] {
-                  auto* current = stack->property("currentItem").value<QObject*>();
-                  return current != nullptr &&
-                         current->objectName() == QStringLiteral("contentPage-") + QString::fromLatin1(key) &&
-                         !stack->property("busy").toBool();
-                },
-                3000),
-            "Page transition did not complete");
-    QTextStream(stdout) << "PAGE " << key << '\n';
-    return objectProperty(stack, "currentItem");
-  };
-
-  require(!window->findChild<QObject*>("settingsPreviewFrame"), "Generic preview still present");
-  const auto available = window->screen()->availableSize();
-  require(window->size() == QSize(1244, 800).boundedTo(available), "Initial Settings size");
-  require(window->minimumWidth() == std::min(924, available.width()), "Settings minimum width");
-  window->resize(1244, 800);
-  auto* search = qobject_cast<QQuickItem*>(named(window, "settingsSearch"));
-  auto* nav_list = named(window, "navPageList");
-  auto* footer = named(window, "settingsFooter");
-  search->forceActiveFocus();
-  set(search, "text", QStringLiteral("missing page"));
-  require(nav_list->property("count").toInt() == 0, "Empty search");
-  set(search, "text", QStringLiteral("BLUe"));
-  require(nav_list->property("count").toInt() == 1 && window->property("currentPage") == "appearance",
-          "Filtering changed the active page");
-  QTest::keyClick(window, Qt::Key_Return);
-  require(window->property("currentPage") == "bluetooth", "Search activation");
-  page("bluetooth");
-  require(!footer->property("visible").toBool(), "Clean Bluetooth footer");
-  require(!named(window, "settingsContentHeader")->property("visible").toBool(), "Duplicate Bluetooth header");
-  require(QMetaObject::invokeMethod(window, "requestPage", Q_ARG(QString, QStringLiteral("appearance"))),
-          "External activation");
-  require(window->property("currentPage") == "appearance", "Filter blocked external activation");
-  page("appearance");
-  search->forceActiveFocus();
-  set(search, "text", QStringLiteral("a"));
-  QTest::keyClick(window, Qt::Key_Down);
-  require(nav_list->property("currentIndex").toInt() == 1, "Search cursor");
-  auto* candidate = objectProperty(nav_list, "currentItem");
-  require(candidate->property("keyboardCursor").toBool() && !candidate->property("selected").toBool(),
-          "Search candidate should have only the keyboard cursor");
-  QTest::keyClick(window, Qt::Key_Up);
-  auto* active = objectProperty(nav_list, "currentItem");
-  require(active->property("keyboardCursor").toBool() && active->property("selected").toBool(),
-          "Checked page should retain the keyboard cursor");
-  require(objectProperty(active, "leadingItem")->property("resolvedColor") == active->property("contentForeground"),
-          "Checked page icon foreground");
-  QTest::keyClick(window, Qt::Key_Escape);
-  require(nav_list->property("count").toInt() == pages.size(), "Escape did not restore navigation");
-
-  page("notifications");
-  verifyNotifications(window);
-
-  page("trash");
-  auto* retention = named(window, "trashRetentionEnabled");
-  auto* days = named(window, "trashRetentionDays");
-  require(!retention->property("checked").toBool() && days->property("value").toInt() == 7, "Trash defaults");
-  click(window, retention);
-  set(days, "value", 14);
-  invoke(days, "valueModified");
-  require(coordinator->property("isDirty").toBool(), "Trash edits did not enable Save");
-  page("notifications");
-  require(footer->property("visible").toBool(), "Pending edits need Save");
-  click(window, named(window, "saveButton"));
-  page("trash");
-  retention = named(window, "trashRetentionEnabled");
-  const auto policy = holonightd::trash::readPolicy(holonightd::trash::policyPath());
-  require(policy && policy->enabled && policy->retention_days == 14, "Trash Save did not write the policy");
-  click(window, retention);
-  click(window, named(window, "discardChangesButton"));
-  require(retention->property("checked").toBool(), "Trash Discard did not reload the policy");
-  require(!coordinator->property("isDirty").toBool(), "Trash Discard left unsaved edits");
-
-  page("appearance");
-  const bool show_titlebar = qEnvironmentVariable("XDG_CURRENT_DESKTOP") == "labwc";
-  require(named(window, "titlebarSectionFrame")->property("visible").toBool() == show_titlebar, "Titlebar visibility");
-  if (show_titlebar) {
-    auto* model = objectProperty(coordinator, "titlebar");
-    require(QTest::qWaitFor([&] { return model->property("editable").toBool(); }), "Titlebar unavailable");
-    auto* close = qobject_cast<QQuickItem*>(named(window, "titlebarButton-close"));
-    require(close && close->isEnabled(), "Missing Close button");
-    auto* accessible = QAccessible::queryAccessibleInterface(close);
-    require(accessible && accessible->text(QAccessible::Name).contains("Close"), "Missing accessible label");
-    auto* current = objectProperty(stack, "currentItem");
-    set(current, "contentY", close->mapToScene({}).y() - window->height() / 2);
-    QTest::qWait(60);
-    auto* add = qobject_cast<QQuickItem*>(named(window, "titlebarAddLeft"));
-    const auto start = close->mapToScene(close->boundingRect().center()).toPoint();
-    const auto end = add->mapToScene(add->boundingRect().center()).toPoint();
-    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
-    for (int step = 1; step <= 10; ++step) QTest::mouseMove(window, start + (end - start) * step / 10, 15);
-    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
-    require(QTest::qWaitFor([&] { return model->property("left").toStringList().contains("close"); }, 1000),
-            "Titlebar drag failed");
-    close = qobject_cast<QQuickItem*>(named(window, "titlebarButton-close"));
-    close->forceActiveFocus(Qt::TabFocusReason);
-    QTest::keyClick(window, Qt::Key_Delete);
-    require(model->property("available").toStringList().contains("close"), "Keyboard removal failed");
-    add->forceActiveFocus(Qt::TabFocusReason);
-    QTest::keyClick(window, Qt::Key_Space);
-    QTest::qWait(150);
-    QTest::keyClick(window, Qt::Key_Down);
-    QTest::keyClick(window, Qt::Key_Return);
-    require(QTest::qWaitFor([&] { return model->property("left").toStringList().size() == 2; }, 1000),
-            "Keyboard add failed");
-    page("about");
-    page("appearance");
-    require(model->property("right").toStringList().size() == 2, "Lost titlebar draft");
-    invoke(coordinator, "discard");
-    require(QTest::qWaitFor([&] { return model->property("editable").toBool(); }), "Titlebar discard");
-    require(named(window, "titlebarPreview-close")->property("visible").toBool(), "Preview did not restore Close");
-  }
-  origin(named(window, "saveButton"), style + "Button.qml");
-  origin(named(window, "settingsNavFrame"), QStringLiteral("/Holonight/Controls/HnSurfaceFrame.qml"));
-  origin(named(window, "settingsContentHeaderTitle"), QStringLiteral("/Holonight/Controls/HnPanelHeader.qml"));
-  auto* mode_switch = named(window, "darkModeSwitch");
-  origin(mode_switch, style + "Switch.qml");
-  require(mode_switch->property("sizeRole").isValid() == holonight, "Switch size-role compatibility");
-  if (holonight) {
-    require(mode_switch->property("sizeRole").toInt() == 2, "Switch must retain Large size role");
-    require(mode_switch->property("implicitHeight").toReal() > 0, "Switch geometry");
-  }
-  set(appearance, "themeMode", QStringLiteral("light"));
-  require(!mode_switch->property("checked").toBool(), "Switch model binding");
-  set(mode_switch, "checked", true);
-  invoke(mode_switch, "toggled");
-  require(appearance->property("themeMode").toString() == QStringLiteral("dark"), "Switch editor binding");
-  set(appearance, "uiFontSize", 17);
-  auto* font_slider = named(window, "uiFontSizeSlider");
-  origin(font_slider, style + "Slider.qml");
-  require(font_slider->property("value").toInt() == 17, "Font slider model binding");
-  set(font_slider, "value", 19);
-  invoke(font_slider, "moved");
-  require(appearance->property("uiFontSize").toInt() == 19, "Font slider editor binding");
-  auto* font_combo = named(window, "uiFontCombo");
-  require(font_combo->property("count").toInt() > 0, "Font ComboBox model");
-  origin(font_combo, QStringLiteral("/Holonight/Controls/HnIconComboBox.qml"));
-  auto* swatch = named(window, "themeFamilyCard");
-  require(swatch->property("surfaceColor").isValid() && swatch->property("accentColor").isValid(),
-          "Custom swatch painting tokens");
-  // Keep popup overflow deterministic even on CI systems with very few fonts.
-  QVariantList font_rows;
-  for (int index = 0; index < 40; ++index) {
-    font_rows.append(QVariantMap{{QStringLiteral("display"), QStringLiteral("Test Font %1").arg(index)}});
-  }
-  set(font_combo, "model", font_rows);
-  set(font_combo, "currentIndex", 0);
-  auto* popup = objectProperty(font_combo, "popup");
-  invoke(popup, "open");
-  require(QTest::qWaitFor([&] { return popup->property("opened").toBool(); }), "Font popup did not open");
-  auto* list = objectProperty(popup, "contentItem");
-  require(list->property("contentHeight").toReal() > list->property("height").toReal(), "Font popup overflow");
-  set(list, "contentY", 30.0);
-  require(list->property("contentY").toReal() > 0, "Font popup scrolling");
-  set(font_combo, "currentIndex", 12);
-  require(QMetaObject::invokeMethod(font_combo, "activated", Q_ARG(int, 12)), "Font selection signal");
-  require(appearance->property("uiFont").toString() == QStringLiteral("Test Font 12"), "Font selection binding");
-  invoke(popup, "close");
-  require(QTest::qWaitFor([&] { return !popup->property("visible").toBool(); }), "Font popup did not close");
-
-  auto* scrolling_page = objectProperty(stack, "currentItem");
-  set(scrolling_page, "contentY", 0.0);
-  click(window, named(window, "appearanceOverrideToggle"));
-  require(named(window, "appearanceOverridePanel")->property("expanded").toBool(), "Overrides did not expand");
-  require(QTest::qWaitFor([&] {
-            return scrolling_page->property("contentHeight").toReal() > scrolling_page->property("height").toReal();
-          }),
-          "Expanded Appearance layout");
-  scrollAppearance(window, scrolling_page);
-  const auto navigate = [&](const char* key) {
-    const QByteArray name = QByteArray("navDelegate-") + key;
-    click(window, named(window, name.constData()));
-    require(QTest::qWaitFor(
-                [&] {
-                  auto* current = stack->property("currentItem").value<QObject*>();
-                  return current &&
-                         current->objectName() == QStringLiteral("contentPage-") + QString::fromLatin1(key) &&
-                         !stack->property("busy").toBool();
-                },
-                3000),
-            "Navigation click transition did not complete");
-    QTextStream(stdout) << "PAGE " << key << '\n';
-  };
-  navigate("bar");
-  navigate("appearance");
-  scrolling_page = objectProperty(stack, "currentItem");
-  if (!named(window, "appearanceOverridePanel")->property("expanded").toBool()) {
-    set(scrolling_page, "contentY", 0.0);
-    click(window, named(window, "appearanceOverrideToggle"));
-  }
-  scrollAppearance(window, scrolling_page);
-  navigate("bar");
+void verifyBarAndWeather(QQuickWindow* window, QObject* stack, QObject* shell, const QString& style, const auto& page) {
   const auto desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP");
   const bool labwc = desktop == "labwc";
   const bool supported = labwc || desktop == "hyprland" || desktop == "sway";
@@ -938,7 +761,7 @@ void verify(QQuickWindow* window) {
   require(QTest::qWaitFor(
               [&] { return handle->height() > 0 && center("barDrag-bluetooth").y() > center("barDrag-network").y(); }),
           "Widget geometry");
-  set(bar_page, "contentY", center("barDrag-network").y() - window->height() / 2);
+  set(bar_page, "contentY", center("barDrag-network").y() - (window->height() / 2));
   const auto start = center("barDrag-network");
   const auto end = center("barDrag-bluetooth");
   QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
@@ -988,13 +811,15 @@ void verify(QQuickWindow* window) {
           "Weather overflow");
   set(weather, "contentY", 100.0);
   require(weather->property("contentY").toReal() == 100.0, "Weather scrolling");
-
+}
+void verifyShortcuts(QQuickWindow* window, QObject* stack, const auto& page) {
+  const bool labwc = qEnvironmentVariable("XDG_CURRENT_DESKTOP") == "labwc";
   page("shortcuts");
   origin(named(window, "shortcutSearch"), "/Holonight/Controls/HnSearchField.qml");
   window->resize(924, 720);
-  auto* management = named(window, "manageShortcuts");
+  named(window, "manageShortcuts");
   auto* shortcuts = qobject_cast<QQuickItem*>(named(window, "shortcutList"));
-  auto* filter = named(window, "shortcutFilter");
+  named(window, "shortcutFilter");
   require(!named(window, "createShortcut")->property("enabled").toBool(), "Read-only creation");
   const auto count = [&] { return shortcuts->property("count").toInt(); };
   const int initialRows = count();
@@ -1007,14 +832,14 @@ void verify(QQuickWindow* window) {
   require(count() < initialRows, "Restore collapsed category");
   page("about");
   page("shortcuts");
-  management = named(window, "manageShortcuts");
+  auto* management = named(window, "manageShortcuts");
   shortcuts = qobject_cast<QQuickItem*>(named(window, "shortcutList"));
-  filter = named(window, "shortcutFilter");
+  auto* filter = named(window, "shortcutFilter");
   require(count() < initialRows, "Remember collapsed categories across visits");
   invoke(named(window, "shortcutGroup-shell"), "click");
   require(count() == initialRows, "Expand category");
   set(filter, "currentIndex", 5);
-  require(!count(), "Unexpected custom actions");
+  require(count() == 0, "Unexpected custom actions");
   set(filter, "currentIndex", 0);
   invoke(management, "click");
   capture(window, "page");
@@ -1032,7 +857,7 @@ void verify(QQuickWindow* window) {
   require(count() == 2, "Shortcut search");
   QTextStream(stdout) << "SHORTCUT_SEARCH_US " << searchTimer.nsecsElapsed() / 1000 << Qt::endl;
   auto* editor = qobject_cast<ShortcutEditModel*>(objectProperty(shortcutPage, "editor"));
-  require(editor, "Shortcut editor missing");
+  require(editor != nullptr, "Shortcut editor missing");
   const auto* launcher = "shortcutLabel-shell.launcher";
   if (labwc) {
     shortcutLabel(window, launcher, "Not assigned", "Not assigned");
@@ -1050,8 +875,9 @@ void verify(QQuickWindow* window) {
     require(count() == ((index == 2 || index == 3 || index == 0) ? 2 : 0), "Shortcut filter");
   }
   shortcutLabel(window, launcher, "Not assigned", "Not assigned");
-  for (const auto* combo : {"Super+r", "Super+F2"})
+  for (const auto* combo : {"Super+r", "Super+F2"}) {
     require(editor->assign("shell.launcher", "", combo, false).isEmpty(), "Assign alternative");
+  }
   set(shortcutSearch, "text", "Super+R / Super+F2");
   shortcutLabel(window, launcher, "Super+R / Super+F2", "Super plus R or Super plus F2");
   auto* label = qobject_cast<QQuickItem*>(named(window, launcher));
@@ -1071,7 +897,8 @@ void verify(QQuickWindow* window) {
   label = shortcutItem(window, launcher);
   for (const auto* keyName : {"Ctrl", "Return"}) {
     auto* cap = visibleText(label, keyName);
-    require(cap && !cap->property("wrap").toBool() && cap->width() >= cap->implicitWidth(), "Unbroken key name");
+    require((cap != nullptr) && !cap->property("wrap").toBool() && cap->width() >= cap->implicitWidth(),
+            "Unbroken key name");
   }
   auto* last = visibleText(label, "Return");
   require(qAbs(last->mapToScene({last->width(), 0}).x() + 8 - actions->mapToScene({}).x()) <= 1,
@@ -1082,7 +909,7 @@ void verify(QQuickWindow* window) {
                 "Super plus R or Super plus F2 or Super plus Ctrl plus Alt plus Shift plus F12");
   QTest::qWait(50);
   auto* hyper = visibleText(shortcutItem(window, launcher), "Hyper");
-  require(hyper, "Hyper keycap");
+  require(hyper != nullptr, "Hyper keycap");
   QTest::mouseMove(window, hyper->mapToScene(hyper->boundingRect().center()).toPoint());
   require(QTest::qWaitFor([&] { return visibleText(window->contentItem(), "Hyper = Super + Ctrl + Alt + Shift"); }),
           "Managed modifier tooltip");
@@ -1097,11 +924,12 @@ void verify(QQuickWindow* window) {
   set(shortcutSearch, "text", "Meh+G");
   invoke(management, "click");
   QTest::qWait(100);
-  for (auto text : {QString("Hyper"), QString("Meh")}) {
+  for (const auto& text : {QString("Hyper"), QString("Meh")}) {
     auto* cap = visibleText(shortcutItem(window, launcher), text);
-    require(cap && !cap->property("wrap").toBool() && cap->width() >= cap->implicitWidth(), "Natural keycap width");
+    require((cap != nullptr) && !cap->property("wrap").toBool() && cap->width() >= cap->implicitWidth(),
+            "Natural keycap width");
     QTest::mouseMove(window, cap->mapToScene(cap->boundingRect().center()).toPoint());
-    const auto tip = text == "Hyper" ? "Hyper = Super + Ctrl + Alt + Shift" : "Meh = Ctrl + Alt + Shift";
+    const auto* const tip = text == "Hyper" ? "Hyper = Super + Ctrl + Alt + Shift" : "Meh = Ctrl + Alt + Shift";
     require(QTest::qWaitFor([&] { return visibleText(window->contentItem(), tip); }), "Read-only modifier tooltip");
   }
   QTest::mouseMove(window, {10, 10});
@@ -1295,32 +1123,12 @@ void verify(QQuickWindow* window) {
   require(reset->property("visible").toBool(), "Reset confirmation");
   capture(window, "reset");
   invoke(named(window, "confirmShortcutReset"), "click");
-  require(!count() && editor->managed(), "Profile reset");
+  require((count() == 0) && editor->managed(), "Profile reset");
   invoke(management, "click");
   verifyShortcutConflicts(window, editor);
-  page("keybindings");
-  auto* navigation = named(window, "navigationStyleSelector");
-  origin(navigation, style + "ComboBox.qml");
-  require(navigation->property("currentIndex").toInt() == 0, "Navigation must default to Standard");
-  set(navigation, "currentIndex", 1);
-  require(QMetaObject::invokeMethod(navigation, "activated", Q_ARG(int, 1)), "Navigation activation");
-  require(shell->property("navigationStyle").toString() == QStringLiteral("vim-navigation"),
-          "Navigation selector did not stage Vim");
-  invoke(named(window, "resetNavigationStyle"), "clicked");
-  require(navigation->property("currentIndex").toInt() == 0, "Navigation reset did not restore Standard");
-
-  page("integrations");
-  origin(named(window, "refreshIntegrationsButton"), style + "Button.qml");
-  page("bluetooth");
-
-  require(named(window, "bluetoothPower") != nullptr, "Bluetooth power control missing");
-  page("audio");
-  require(!objectProperty(window, "audioController")->property("available").toBool(),
-          "Audio endpoint must be unavailable");
-  page("about");
-
-  page("bluetooth");
-  require(footer->property("visible").toBool(), "Pending changes unavailable on Bluetooth");
+}
+void verifyConflictAndLayouts(QQuickWindow* window, QObject* coordinator, bool holonight, const QVariantList& pages,
+                              const auto& page) {
   // Force a revision conflict before validation or adapter invocation. Only the
   // disposable appearance file is touched; no save reaches the native adapter.
   QFile appearance_file(qEnvironmentVariable("HOLONIGHT_APPEARANCE_FILE"));
@@ -1347,7 +1155,7 @@ void verify(QQuickWindow* window) {
   const auto summary = QString("Before: %1\nExternal: %2\nPending: %3")
                            .arg(appearanceConflict["baseline"].toString(), appearanceConflict["disk"].toString(),
                                 appearanceConflict["pending"].toString());
-  require(visibleText(qobject_cast<QQuickItem*>(objectProperty(dialog, "contentItem")), summary),
+  require(visibleText(qobject_cast<QQuickItem*>(objectProperty(dialog, "contentItem")), summary) != nullptr,
           "Appearance conflict changed");
   invoke(coordinator, "cancelConflict");
   invoke(dialog, "close");
@@ -1356,7 +1164,9 @@ void verify(QQuickWindow* window) {
   QIcon::setFallbackSearchPaths({qEnvironmentVariable("XDG_DATA_HOME") + "/icons"});
   // Include pages normally hidden without AccountsService or a compositor.
   QList<QByteArray> layoutPages{"profile", "displays"};
-  for (const auto& entry : pages) layoutPages.append(entry.toMap()["key"].toByteArray());
+  for (const auto& entry : pages) {
+    layoutPages.append(entry.toMap()["key"].toByteArray());
+  }
   for (const auto& key : layoutPages) {
     auto* current = qobject_cast<QQuickItem*>(page(key.constData()));
     for (int width : {924, 1244}) {
@@ -1368,6 +1178,246 @@ void verify(QQuickWindow* window) {
               "Page must fill the space beside navigation");
     }
   }
+}
+void verify(QQuickWindow* window) {
+  require(QTest::qWaitForWindowExposed(window), "Settings window was not exposed");
+  const bool holonight = qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE") != QStringLiteral("Fusion");
+  const QString style = holonight ? QStringLiteral("/Holonight/") : QStringLiteral("/QtQuick/Controls/Fusion/");
+  const auto pages = named(window, "settingsNavPanel")->property("pages").value<QJSValue>().toVariant().toList();
+  require(!pages.isEmpty(), "Settings navigation is missing");
+  for (const auto& entry : pages) {
+    require(entry.toMap().value(QStringLiteral("key")).toString() != QStringLiteral("profile"),
+            "Profile navigation must be hidden without AccountsService");
+  }
+  auto* stack = named(window, "settingsContentStack");
+  auto* appearance = objectProperty(window, "appearanceModel");
+  auto* shell = objectProperty(window, "shellModel");
+  auto* coordinator = objectProperty(window, "saveCoordinator");
+  const auto page = [&](const char* key) {
+    set(window, "currentPage", QString::fromLatin1(key));
+    require(QTest::qWaitFor(
+                [&] {
+                  auto* current = stack->property("currentItem").value<QObject*>();
+                  return current != nullptr &&
+                         current->objectName() == QStringLiteral("contentPage-") + QString::fromLatin1(key) &&
+                         !stack->property("busy").toBool();
+                },
+                3000),
+            "Page transition did not complete");
+    QTextStream(stdout) << "PAGE " << key << '\n';
+    return objectProperty(stack, "currentItem");
+  };
+
+  require(window->findChild<QObject*>("settingsPreviewFrame") == nullptr, "Generic preview still present");
+  const auto available = window->screen()->availableSize();
+  require(window->size() == QSize(1244, 800).boundedTo(available), "Initial Settings size");
+  require(window->minimumWidth() == std::min(924, available.width()), "Settings minimum width");
+  window->resize(1244, 800);
+  auto* search = qobject_cast<QQuickItem*>(named(window, "settingsSearch"));
+  auto* nav_list = named(window, "navPageList");
+  auto* footer = named(window, "settingsFooter");
+  search->forceActiveFocus();
+  set(search, "text", QStringLiteral("missing page"));
+  require(nav_list->property("count").toInt() == 0, "Empty search");
+  set(search, "text", QStringLiteral("BLUe"));
+  require(nav_list->property("count").toInt() == 1 && window->property("currentPage") == "appearance",
+          "Filtering changed the active page");
+  QTest::keyClick(window, Qt::Key_Return);
+  require(window->property("currentPage") == "bluetooth", "Search activation");
+  page("bluetooth");
+  require(!footer->property("visible").toBool(), "Clean Bluetooth footer");
+  require(!named(window, "settingsContentHeader")->property("visible").toBool(), "Duplicate Bluetooth header");
+  require(QMetaObject::invokeMethod(window, "requestPage", Q_ARG(QString, QStringLiteral("appearance"))),
+          "External activation");
+  require(window->property("currentPage") == "appearance", "Filter blocked external activation");
+  page("appearance");
+  search->forceActiveFocus();
+  set(search, "text", QStringLiteral("a"));
+  QTest::keyClick(window, Qt::Key_Down);
+  require(nav_list->property("currentIndex").toInt() == 1, "Search cursor");
+  auto* candidate = objectProperty(nav_list, "currentItem");
+  require(candidate->property("keyboardCursor").toBool() && !candidate->property("selected").toBool(),
+          "Search candidate should have only the keyboard cursor");
+  QTest::keyClick(window, Qt::Key_Up);
+  auto* active = objectProperty(nav_list, "currentItem");
+  require(active->property("keyboardCursor").toBool() && active->property("selected").toBool(),
+          "Checked page should retain the keyboard cursor");
+  require(objectProperty(active, "leadingItem")->property("resolvedColor") == active->property("contentForeground"),
+          "Checked page icon foreground");
+  QTest::keyClick(window, Qt::Key_Escape);
+  require(nav_list->property("count").toInt() == pages.size(), "Escape did not restore navigation");
+
+  page("notifications");
+  verifyNotifications(window);
+
+  page("trash");
+  auto* retention = named(window, "trashRetentionEnabled");
+  auto* days = named(window, "trashRetentionDays");
+  require(!retention->property("checked").toBool() && days->property("value").toInt() == 7, "Trash defaults");
+  click(window, retention);
+  set(days, "value", 14);
+  invoke(days, "valueModified");
+  require(coordinator->property("isDirty").toBool(), "Trash edits did not enable Save");
+  page("notifications");
+  require(footer->property("visible").toBool(), "Pending edits need Save");
+  click(window, named(window, "saveButton"));
+  page("trash");
+  retention = named(window, "trashRetentionEnabled");
+  const auto policy = holonightd::trash::readPolicy(holonightd::trash::policyPath());
+  require(policy && policy->enabled && policy->retention_days == 14, "Trash Save did not write the policy");
+  click(window, retention);
+  click(window, named(window, "discardChangesButton"));
+  require(retention->property("checked").toBool(), "Trash Discard did not reload the policy");
+  require(!coordinator->property("isDirty").toBool(), "Trash Discard left unsaved edits");
+
+  page("appearance");
+  const bool show_titlebar = qEnvironmentVariable("XDG_CURRENT_DESKTOP") == "labwc";
+  require(named(window, "titlebarSectionFrame")->property("visible").toBool() == show_titlebar, "Titlebar visibility");
+  if (show_titlebar) {
+    auto* model = objectProperty(coordinator, "titlebar");
+    require(QTest::qWaitFor([&] { return model->property("editable").toBool(); }), "Titlebar unavailable");
+    auto* close = qobject_cast<QQuickItem*>(named(window, "titlebarButton-close"));
+    require((close != nullptr) && close->isEnabled(), "Missing Close button");
+    auto* accessible = QAccessible::queryAccessibleInterface(close);
+    require((accessible != nullptr) && accessible->text(QAccessible::Name).contains("Close"),
+            "Missing accessible label");
+    auto* current = objectProperty(stack, "currentItem");
+    set(current, "contentY", close->mapToScene({}).y() - (window->height() / 2));
+    QTest::qWait(60);
+    auto* add = qobject_cast<QQuickItem*>(named(window, "titlebarAddLeft"));
+    const auto start = close->mapToScene(close->boundingRect().center()).toPoint();
+    const auto end = add->mapToScene(add->boundingRect().center()).toPoint();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+    for (int step = 1; step <= 10; ++step) {
+      QTest::mouseMove(window, start + (end - start) * step / 10, 15);
+    }
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
+    require(QTest::qWaitFor([&] { return model->property("left").toStringList().contains("close"); }, 1000),
+            "Titlebar drag failed");
+    close = qobject_cast<QQuickItem*>(named(window, "titlebarButton-close"));
+    close->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Delete);
+    require(model->property("available").toStringList().contains("close"), "Keyboard removal failed");
+    add->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::qWait(150);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    require(QTest::qWaitFor([&] { return model->property("left").toStringList().size() == 2; }, 1000),
+            "Keyboard add failed");
+    page("about");
+    page("appearance");
+    require(model->property("right").toStringList().size() == 2, "Lost titlebar draft");
+    invoke(coordinator, "discard");
+    require(QTest::qWaitFor([&] { return model->property("editable").toBool(); }), "Titlebar discard");
+    require(named(window, "titlebarPreview-close")->property("visible").toBool(), "Preview did not restore Close");
+  }
+  origin(named(window, "saveButton"), style + "Button.qml");
+  origin(named(window, "settingsNavFrame"), QStringLiteral("/Holonight/Controls/HnSurfaceFrame.qml"));
+  origin(named(window, "settingsContentHeaderTitle"), QStringLiteral("/Holonight/Controls/HnPanelHeader.qml"));
+  auto* mode_switch = named(window, "darkModeSwitch");
+  origin(mode_switch, style + "Switch.qml");
+  require(mode_switch->property("sizeRole").isValid() == holonight, "Switch size-role compatibility");
+  if (holonight) {
+    require(mode_switch->property("sizeRole").toInt() == 2, "Switch must retain Large size role");
+    require(mode_switch->property("implicitHeight").toReal() > 0, "Switch geometry");
+  }
+  set(appearance, "themeMode", QStringLiteral("light"));
+  require(!mode_switch->property("checked").toBool(), "Switch model binding");
+  set(mode_switch, "checked", true);
+  invoke(mode_switch, "toggled");
+  require(appearance->property("themeMode").toString() == QStringLiteral("dark"), "Switch editor binding");
+  set(appearance, "uiFontSize", 17);
+  auto* font_slider = named(window, "uiFontSizeSlider");
+  origin(font_slider, style + "Slider.qml");
+  require(font_slider->property("value").toInt() == 17, "Font slider model binding");
+  set(font_slider, "value", 19);
+  invoke(font_slider, "moved");
+  require(appearance->property("uiFontSize").toInt() == 19, "Font slider editor binding");
+  auto* font_combo = named(window, "uiFontCombo");
+  require(font_combo->property("count").toInt() > 0, "Font ComboBox model");
+  origin(font_combo, QStringLiteral("/Holonight/Controls/HnIconComboBox.qml"));
+  auto* swatch = named(window, "themeFamilyCard");
+  require(swatch->property("surfaceColor").isValid() && swatch->property("accentColor").isValid(),
+          "Custom swatch painting tokens");
+  // Keep popup overflow deterministic even on CI systems with very few fonts.
+  QVariantList font_rows;
+  for (int index = 0; index < 40; ++index) {
+    font_rows.append(QVariantMap{{QStringLiteral("display"), QStringLiteral("Test Font %1").arg(index)}});
+  }
+  set(font_combo, "model", font_rows);
+  set(font_combo, "currentIndex", 0);
+  auto* popup = objectProperty(font_combo, "popup");
+  invoke(popup, "open");
+  require(QTest::qWaitFor([&] { return popup->property("opened").toBool(); }), "Font popup did not open");
+  auto* list = objectProperty(popup, "contentItem");
+  require(list->property("contentHeight").toReal() > list->property("height").toReal(), "Font popup overflow");
+  set(list, "contentY", 30.0);
+  require(list->property("contentY").toReal() > 0, "Font popup scrolling");
+  set(font_combo, "currentIndex", 12);
+  require(QMetaObject::invokeMethod(font_combo, "activated", Q_ARG(int, 12)), "Font selection signal");
+  require(appearance->property("uiFont").toString() == QStringLiteral("Test Font 12"), "Font selection binding");
+  invoke(popup, "close");
+  require(QTest::qWaitFor([&] { return !popup->property("visible").toBool(); }), "Font popup did not close");
+
+  auto* scrolling_page = objectProperty(stack, "currentItem");
+  set(scrolling_page, "contentY", 0.0);
+  click(window, named(window, "appearanceOverrideToggle"));
+  require(named(window, "appearanceOverridePanel")->property("expanded").toBool(), "Overrides did not expand");
+  require(QTest::qWaitFor([&] {
+            return scrolling_page->property("contentHeight").toReal() > scrolling_page->property("height").toReal();
+          }),
+          "Expanded Appearance layout");
+  scrollAppearance(window, scrolling_page);
+  const auto navigate = [&](const char* key) {
+    const QByteArray name = QByteArray("navDelegate-") + key;
+    click(window, named(window, name.constData()));
+    require(QTest::qWaitFor(
+                [&] {
+                  auto* current = stack->property("currentItem").value<QObject*>();
+                  return current &&
+                         current->objectName() == QStringLiteral("contentPage-") + QString::fromLatin1(key) &&
+                         !stack->property("busy").toBool();
+                },
+                3000),
+            "Navigation click transition did not complete");
+    QTextStream(stdout) << "PAGE " << key << '\n';
+  };
+  navigate("bar");
+  navigate("appearance");
+  scrolling_page = objectProperty(stack, "currentItem");
+  if (!named(window, "appearanceOverridePanel")->property("expanded").toBool()) {
+    set(scrolling_page, "contentY", 0.0);
+    click(window, named(window, "appearanceOverrideToggle"));
+  }
+  scrollAppearance(window, scrolling_page);
+  navigate("bar");
+  verifyBarAndWeather(window, stack, shell, style, page);
+  verifyShortcuts(window, stack, page);
+  page("keybindings");
+  auto* navigation = named(window, "navigationStyleSelector");
+  origin(navigation, style + "ComboBox.qml");
+  require(navigation->property("currentIndex").toInt() == 0, "Navigation must default to Standard");
+  set(navigation, "currentIndex", 1);
+  require(QMetaObject::invokeMethod(navigation, "activated", Q_ARG(int, 1)), "Navigation activation");
+  require(shell->property("navigationStyle").toString() == QStringLiteral("vim-navigation"),
+          "Navigation selector did not stage Vim");
+  invoke(named(window, "resetNavigationStyle"), "clicked");
+  require(navigation->property("currentIndex").toInt() == 0, "Navigation reset did not restore Standard");
+
+  page("integrations");
+  origin(named(window, "refreshIntegrationsButton"), style + "Button.qml");
+  page("bluetooth");
+
+  require(named(window, "bluetoothPower") != nullptr, "Bluetooth power control missing");
+  page("audio");
+  require(!objectProperty(window, "audioController")->property("available").toBool(),
+          "Audio endpoint must be unavailable");
+  page("about");
+
+  page("bluetooth");
+  require(footer->property("visible").toBool(), "Pending changes unavailable on Bluetooth");
+  verifyConflictAndLayouts(window, coordinator, holonight, pages, page);
   QFile mappings(QStringLiteral("/proc/self/maps"));
   require(mappings.open(QIODevice::ReadOnly), "Cannot inspect plugin mappings");
   QTextStream(stdout) << "MAPS_BEGIN\n" << mappings.readAll() << "MAPS_END\nACCEPTANCE_OK\n";
@@ -1380,7 +1430,7 @@ void verifyKeyboard(QQuickWindow* window) {
   QTest::qWait(400);
   require(named(window, "navigationStyleSelector")->property("visible").toBool(), "Navigation style hidden");
   auto* add = named(window, "addKeyboardLayout");
-  if (!qEnvironmentVariableIntValue("HOLONIGHT_KEYBOARD_ACCEPTANCE")) {
+  if (qEnvironmentVariableIntValue("HOLONIGHT_KEYBOARD_ACCEPTANCE") == 0) {
     require(!add->property("visible").toBool(), "Unexpected keyboard controls");
     return;
   }
@@ -1389,7 +1439,9 @@ void verifyKeyboard(QQuickWindow* window) {
   require(count() == 2 && !coordinator->property("isDirty").toBool(), "Initial layouts");
   click(window, add);
   QTest::qWait(250);
-  for (char key : QByteArray("ukrainian")) QTest::keyClick(window, key);
+  for (char key : QByteArray("ukrainian")) {
+    QTest::keyClick(window, key);
+  }
   QTest::keyClick(window, Qt::Key_Return);
   require(QTest::qWaitFor([&] { return count() == 3; }), "Search and add");
   QTest::qWait(300);
@@ -1423,11 +1475,26 @@ void verifyDisplays(QQuickWindow* window) {
   if (qEnvironmentVariableIsSet("HOLONIGHT_DISPLAY_RENDER")) {
     for (double factor : {1., 1.25, 1.5, 2., 1.}) {
       const QString mode = factor == 1. ? "1280x720" : "2560x1600";
-      const QString offset = QString::number(int((factor == 1. ? 1280 : 2560) / factor)) + ",0";
+      const QString offset = QString::number(static_cast<int>((factor == 1. ? 1280 : 2560) / factor)) + ",0";
       require(QProcess::execute("wlr-randr",
-                                {"--output", "HEADLESS-2", "--custom-mode", mode, "--scale", QString::number(factor),
-                                 "--pos", "0,0", "--output", "HEADLESS-1", "--custom-mode", mode, "--scale",
-                                 QString::number(factor), "--pos", offset}) == 0,
+                                {
+                                    "--output",
+                                    "HEADLESS-2",
+                                    "--custom-mode",
+                                    mode,
+                                    "--scale",
+                                    QString::number(factor),
+                                    "--pos",
+                                    "0,0",
+                                    "--output",
+                                    "HEADLESS-1",
+                                    "--custom-mode",
+                                    mode,
+                                    "--scale",
+                                    QString::number(factor),
+                                    "--pos",
+                                    offset,
+                                }) == 0,
               "Cannot set headless scale");
       require(QTest::qWaitFor([&] { return qFuzzyCompare(window->devicePixelRatio(), factor); }),
               "Missing scale event");
@@ -1438,7 +1505,7 @@ void verifyDisplays(QQuickWindow* window) {
     }
   }
   auto* tile = qobject_cast<QQuickItem*>(named(window, "displayTile-1"));
-  require(tile && tile->isVisible(), "Invisible output");
+  require((tile != nullptr) && tile->isVisible(), "Invisible output");
   click(window, tile);
   QTest::keyClick(window, Qt::Key_Down);
   auto* apply = named(window, "applyArrangement");
@@ -1454,11 +1521,12 @@ void verifyDisplays(QQuickWindow* window) {
     require(monitors.at(index).toMap()["name"].toString() == host, "Cannot identify Settings monitor");
     set(model, "selected", index);
     auto* toggle = qobject_cast<QQuickItem*>(named(window, "displayEnabled"));
-    require(toggle && toggle->isVisible() && toggle->isEnabled(), "Missing enablement switch");
+    require((toggle != nullptr) && toggle->isVisible() && toggle->isEnabled(), "Missing enablement switch");
     toggle->forceActiveFocus(Qt::TabFocusReason);
     QTest::keyClick(window, Qt::Key_Space);
-    auto* enable = qobject_cast<QQuickItem*>(named(window, index ? "enableDisplay-1" : "enableDisplay-0"));
-    require(enable && enable->isVisible() && !scale->property("enabled").toBool(), "Disabled display controls");
+    auto* enable = qobject_cast<QQuickItem*>(named(window, (index != 0) ? "enableDisplay-1" : "enableDisplay-0"));
+    require((enable != nullptr) && enable->isVisible() && !scale->property("enabled").toBool(),
+            "Disabled display controls");
     enable->forceActiveFocus(Qt::TabFocusReason);
     QTest::keyClick(window, Qt::Key_Space);
     require(!enable->isVisible() && !apply->property("enabled").toBool(), "Keyboard enable failed");
@@ -1488,7 +1556,7 @@ void verifyDisplays(QQuickWindow* window) {
   require(QTest::qWaitFor([&] { return named(window, "compactRevert")->property("visible").toBool(); }),
           "Missing compact confirmation");
   auto* compact = qobject_cast<QQuickItem*>(named(window, "compactRevert"))->window();
-  require(compact && compact != window, "Confirmation must fit independently");
+  require((compact != nullptr) && compact != window, "Confirmation must fit independently");
   require(QTest::qWaitForWindowActive(compact), "Compact confirmation did not activate");
   QTest::keyClick(compact, Qt::Key_Escape);
   require(QTest::qWaitFor([&] { return model->property("editable").toBool(); }), "Compact Escape failed");

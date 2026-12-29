@@ -1150,6 +1150,27 @@ void verify(QQuickWindow* window) {
   set(key, "text", "XF86AudioMute");
   shortcutLabel(window, "shortcutPreview", "XF86AudioMute", "XF86AudioMute");
   invoke(named(window, "manualModifier-Super"), "click");
+  auto* preview = shortcutItem(window, "shortcutPreview");
+  set(key, "text", "s");
+  shortcutLabel(window, "shortcutPreview", "Super+S", "Super plus S");
+  require(QTest::qWaitFor([&] {
+            auto* super = visibleText(preview, "Super");
+            auto* letter = visibleText(preview, "S");
+            return super && letter && !super->property("wrap").toBool() && !letter->property("wrap").toBool() &&
+                   super->y() == letter->y() && letter->x() >= super->x() + super->width() &&
+                   super->height() == letter->height();
+          }),
+          "Super+S must show two unbroken keycaps on one line");
+  const auto longKey = QString("W").repeated(80);
+  set(key, "text", longKey);
+  require(QTest::qWaitFor([&] {
+            auto* super = visibleText(preview, "Super");
+            auto* cap = visibleText(preview, longKey);
+            return super && cap && cap->implicitWidth() > preview->width() && cap->property("wrap").toBool() &&
+                   cap->x() + cap->width() <= preview->width() && cap->y() >= super->y() + super->height() &&
+                   cap->height() > super->height();
+          }),
+          "Oversized key name must wrap inside the preview below Super");
   set(key, "text", "space");
   shortcutLabel(window, "shortcutPreview", "Super+Space", "Super plus Space");
   set(key, "text", "Page_Up");
@@ -1165,7 +1186,6 @@ void verify(QQuickWindow* window) {
           "Replacement needs approval");
   window->resize(924, 480);
   capture(window, "approval");
-  auto* preview = qobject_cast<QQuickItem*>(named(window, "shortcutPreview"));
   auto* viewport = qobject_cast<QQuickItem*>(objectProperty(recorder, "contentItem"));
   require(QTest::qWaitFor([&] {
             const auto top = preview->mapToItem(viewport, QPointF()).y();

@@ -88,7 +88,7 @@ Flow {
                     Controls.ToolTip.text: explanation
                     text: modelData
                     width: root.grid ? implicitWidth : Math.min(implicitWidth, root.width)
-                    wrap: !root.grid
+                    wrap: !root.grid && (!root.prominent || implicitWidth > root.width)
                     font.pointSize: HolonightTheme.bodySize * (root.prominent ? 1.4 : 1)
                     foregroundColor: HoloniightPalette.textPrimary
                     Accessible.ignored: true

@@ -6,14 +6,24 @@
 namespace {
 class FakeArrangement : public OutputArrangement {
  public:
-  OutputSnapshot state{1, false, {{"DP-1", "Wide", {0, 0, 1600, 900}}, {"DP-2", "Portrait", {1600, 0, 800, 1200}}}};
+  OutputSnapshot state{
+      .generation = 1,
+      .busy = false,
+      .outputs =
+          {
+              {.connector = "DP-1", .description = "Wide", .geometry = {0, 0, 1600, 900}},
+              {.connector = "DP-2", .description = "Portrait", .geometry = {1600, 0, 800, 1200}},
+          },
+  };
   OutputSnapshot before;
-  bool available() const override { return state.generation != 0; }
-  OutputSnapshot snapshot() const override { return state; }
+  [[nodiscard]] bool available() const override { return state.generation != 0; }
+  [[nodiscard]] OutputSnapshot snapshot() const override { return state; }
   void preview(quint32 generation, const QList<QPoint>& positions) override {
     ASSERT_EQ(generation, state.generation);
     before = state;
-    for (int i = 0; i < positions.size(); i++) state.outputs[i].geometry.moveTo(positions[i]);
+    for (int i = 0; i < positions.size(); i++) {
+      state.outputs[i].geometry.moveTo(positions[i]);
+    }
     ++state.generation;
     state.busy = true;
     emit result(Result::Previewing);
@@ -25,14 +35,21 @@ class FakeArrangement : public OutputArrangement {
     for (int i = 0; i < outputs.size(); ++i) {
       auto& output = state.outputs[i];
       const auto& request = outputs.at(i);
-      for (const auto& mode : std::as_const(output.modes))
-        if (mode.id == request.modeId) output.currentMode = mode;
+      for (const auto& mode : std::as_const(output.modes)) {
+        if (mode.id == request.modeId) {
+          output.currentMode = mode;
+        }
+      }
       output.enabled = request.enabled;
-      if (request.scale120) output.scale = request.scale120 / 120.f;
+      if (request.scale120 != 0) {
+        output.scale = static_cast<float>(request.scale120) / 120.F;
+      }
       auto pixels = output.currentMode.pixels;
-      if (output.transform & 1) pixels.transpose();
-      output.geometry = {request.position,
-                         QSize(int(pixels.width() / output.scale), int(pixels.height() / output.scale))};
+      if ((output.transform & 1) != 0U) {
+        pixels.transpose();
+      }
+      output.geometry = {request.position, QSize(static_cast<int>(static_cast<float>(pixels.width()) / output.scale),
+                                                 static_cast<int>(static_cast<float>(pixels.height()) / output.scale))};
     }
     ++state.generation;
     state.busy = state.ownsPreview = true;
@@ -99,7 +116,9 @@ TEST(DisplayArrangement, TransactionsAndExternalUpdates) {
 TEST(DisplayArrangement, EnablementDraftAndLastDisplay) {
   FakeArrangement api;
   api.state.supportsConfiguration = true;
-  for (auto& output : api.state.outputs) output.currentMode.pixels = output.geometry.size();
+  for (auto& output : api.state.outputs) {
+    output.currentMode.pixels = output.geometry.size();
+  }
   DisplayArrangementModel model(&api, nullptr);
   model.setEnabled(0, false);
   EXPECT_FALSE(model.dirty());
@@ -131,7 +150,7 @@ TEST(DisplayArrangement, EnablementDraftAndLastDisplay) {
 TEST(DisplayArrangement, RemovingBridgeRepairsLayout) {
   FakeArrangement api;
   api.state.supportsConfiguration = api.state.supportsEnablement = true;
-  api.state.outputs.append({"DP-3", "Third", {2400, 0, 640, 480}});
+  api.state.outputs.append({.connector = "DP-3", .description = "Third", .geometry = {2400, 0, 640, 480}});
   DisplayArrangementModel model(&api, nullptr);
   model.setEnabled(1, false);
   EXPECT_TRUE(model.canApply());
@@ -145,14 +164,16 @@ TEST(DisplayArrangement, FractionalStackAndModes) {
   FakeArrangement api;
   auto& laptop = api.state.outputs[0];
   laptop.geometry = {0, 0, 2560, 1600};
-  laptop.currentMode = {1, {2560, 1600}, 240000, true};
-  laptop.modes = {laptop.currentMode,
-                  {2, {2560, 1600}, 60000, false},
-                  {3, {1920, 1080}, 59940, true},
-                  {4, {1920, 1080}, 60000, false},
-                  {5, {1920, 1080}, 59940, false}};
+  laptop.currentMode = {.id = 1, .pixels = {2560, 1600}, .refreshMilliHz = 240000, .preferred = true};
+  laptop.modes = {
+      laptop.currentMode,
+      {.id = 2, .pixels = {2560, 1600}, .refreshMilliHz = 60000, .preferred = false},
+      {.id = 3, .pixels = {1920, 1080}, .refreshMilliHz = 59940, .preferred = true},
+      {.id = 4, .pixels = {1920, 1080}, .refreshMilliHz = 60000, .preferred = false},
+      {.id = 5, .pixels = {1920, 1080}, .refreshMilliHz = 59940, .preferred = false},
+  };
   api.state.outputs[1].geometry = {-640, 1600, 3840, 2160};
-  api.state.outputs[1].currentMode = {0, {3840, 2160}, 59940, false};
+  api.state.outputs[1].currentMode = {.id = 0, .pixels = {3840, 2160}, .refreshMilliHz = 59940, .preferred = false};
   api.state.supportsConfiguration = true;
   DisplayArrangementModel model(&api, nullptr);
   auto choices = [&] { return model.configuration()["resolutions"].toList(); };
@@ -169,7 +190,7 @@ TEST(DisplayArrangement, FractionalStackAndModes) {
   EXPECT_EQ(model.monitors()[0].toMap()["rect"].toRect(), QRect(0, 0, 2048, 1280));
   EXPECT_EQ(model.monitors()[1].toMap()["rect"].toRect(), QRect(-896, 1280, 3840, 2160));
   model.apply();
-  EXPECT_EQ(api.state.outputs[0].scale, 1.25f);
+  EXPECT_EQ(api.state.outputs[0].scale, 1.25F);
   model.finish(false);
   EXPECT_FALSE(model.dirty());
   model.setScale(133);
@@ -177,7 +198,7 @@ TEST(DisplayArrangement, FractionalStackAndModes) {
   model.reset();
   model.apply();
   model.finish(true);
-  EXPECT_EQ(api.state.outputs[0].scale, 160 / 120.f);
+  EXPECT_EQ(api.state.outputs[0].scale, 160 / 120.F);
   model.select(1);
   EXPECT_EQ(choices().size(), 1);
   EXPECT_TRUE(model.configuration()["rates"].toList()[0].toMap()["label"].toString().contains("custom"));
@@ -190,9 +211,9 @@ TEST(DisplayArrangement, PreserveExternalScaleAndTransform) {
   FakeArrangement api;
   api.state.supportsConfiguration = true;
   auto& output = api.state.outputs[0];
-  output.currentMode = {1, {720, 1280}, 60000, true};
+  output.currentMode = {.id = 1, .pixels = {720, 1280}, .refreshMilliHz = 60000, .preferred = true};
   output.modes = {output.currentMode};
-  output.scale = 0.8f;
+  output.scale = 0.8F;
   output.transform = 1;
   DisplayArrangementModel model(&api, nullptr);
   model.setScale(301);

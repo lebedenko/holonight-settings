@@ -27,25 +27,25 @@ class DisplayArrangementModel : public QObject {
  public:
   explicit DisplayArrangementModel(QObject* parent = nullptr);
   DisplayArrangementModel(OutputArrangement* api, QObject* parent);
-  bool supportsEnablement() const { return supportsEnablement_; }
+  [[nodiscard]] bool supportsEnablement() const { return supportsEnablement_; }
   Q_INVOKABLE void setEnabled(int index, bool enabled);
-  bool configurable() const { return configurable_; }
-  int selected() const { return selected_; }
+  [[nodiscard]] bool configurable() const { return configurable_; }
+  [[nodiscard]] int selected() const { return selected_; }
   void select(int index);
-  QVariantMap configuration() const;
-  Q_INVOKABLE void setMode(quint32 id);
+  [[nodiscard]] QVariantMap configuration() const;
+  Q_INVOKABLE void setMode(quint32 modeId);
   Q_INVOKABLE void setScale(double percentage);
-  bool available() const { return api_ && api_->available(); }
-  bool editable() const { return available() && !pending_ && !busy_ && !previewing_; }
-  bool dirty() const { return draft_ != committed_; }
-  bool canApply() const { return editable() && dirty() && validation().isEmpty(); }
-  bool previewing() const { return previewing_; }
-  int seconds() const { return seconds_; }
-  QString message() const;
-  QVariantList monitors() const;
-  QRect bounds() const;
+  [[nodiscard]] bool available() const { return (api_ != nullptr) && api_->available(); }
+  [[nodiscard]] bool editable() const { return available() && !pending_ && !busy_ && !previewing_; }
+  [[nodiscard]] bool dirty() const { return draft_ != committed_; }
+  [[nodiscard]] bool canApply() const { return editable() && dirty() && validation().isEmpty(); }
+  [[nodiscard]] bool previewing() const { return previewing_; }
+  [[nodiscard]] int seconds() const { return seconds_; }
+  [[nodiscard]] QString message() const;
+  [[nodiscard]] QVariantList monitors() const;
+  [[nodiscard]] QRect bounds() const;
   Q_INVOKABLE void move(int index, QPoint position, int tolerance);
-  Q_INVOKABLE void step(int index, int dx, int dy);
+  Q_INVOKABLE void step(int index, int deltaX, int deltaY);
   Q_INVOKABLE void reset();
   Q_INVOKABLE void cancel();
   Q_INVOKABLE void apply();
@@ -56,11 +56,12 @@ class DisplayArrangementModel : public QObject {
   void snapshotReplaced();
 
  private:
-  qsizetype activeCount() const;
+  [[nodiscard]] qsizetype activeCount() const;
+  static void appendRate(const DisplayMode& mode, const DisplayMode& current, QVariantList& rates, int& rate);
   void resizeSelected();
   void refresh();
   void result(OutputArrangement::Result status);
-  QString validation() const;
+  [[nodiscard]] QString validation() const;
   OutputArrangement* api_;
   QList<DesktopOutput> committed_;
   QList<DesktopOutput> draft_;

@@ -5,9 +5,16 @@
 namespace {
 class Backend final : public KeyboardLayout {
  public:
-  KeyboardConfiguration current{1, {"us"}, {""}, 0, "grp:alt_shift_toggle", "global"};
+  KeyboardConfiguration current{
+      .generation = 1,
+      .layouts = {"us"},
+      .variants = {""},
+      .initial = 0,
+      .shortcut = "grp:alt_shift_toggle",
+      .scope = "global",
+  };
   KeyboardConfiguration submitted;
-  KeyboardConfiguration snapshot() const override { return current; }
+  [[nodiscard]] KeyboardConfiguration snapshot() const override { return current; }
   void apply(const KeyboardConfiguration& config) override { submitted = config; }
 };
 
@@ -15,7 +22,9 @@ int find(const KeyboardLayoutEditModel& model, const QString& query, const QStri
          const QString& variant = {}) {
   for (const auto& row : model.search(query)) {
     const auto item = row.toMap();
-    if (item["layout"] == layout && item["variant"] == variant) return item["id"].toInt();
+    if (item["layout"] == layout && item["variant"] == variant) {
+      return item["id"].toInt();
+    }
   }
   return -1;
 }
@@ -69,7 +78,7 @@ TEST(KeyboardLayouts, ExternalChangesAndStaleSavesKeepDraftUntilResolution) {
   EXPECT_EQ(model.scope(), 2);
   model.resolve(true);
   model.save();
-  EXPECT_EQ(backend.submitted.generation, 2u);
+  EXPECT_EQ(backend.submitted.generation, 2U);
   backend.current = backend.submitted;
   backend.current.generation++;
   emit backend.changed();

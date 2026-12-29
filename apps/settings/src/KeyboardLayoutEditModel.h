@@ -17,22 +17,22 @@ class KeyboardLayoutEditModel : public QObject {
   Q_PROPERTY(int scope READ scope WRITE setScope NOTIFY changed)
  public:
   explicit KeyboardLayoutEditModel(KeyboardLayout* backend);
-  bool available() const { return latest_.generation != 0; }
-  bool saving() const { return saving_; }
-  bool dirty() const { return draft_ != baseline_; }
-  bool conflict() const { return available() && dirty() && baseline_.generation != latest_.generation; }
-  QVariantMap conflictRow() const;
-  QStringList names() const;
-  int initial() const { return static_cast<int>(draft_.initial); }
-  int shortcut() const;
-  int scope() const;
+  [[nodiscard]] bool available() const { return latest_.generation != 0; }
+  [[nodiscard]] bool saving() const { return saving_; }
+  [[nodiscard]] bool dirty() const { return draft_ != baseline_; }
+  [[nodiscard]] bool conflict() const { return available() && dirty() && baseline_.generation != latest_.generation; }
+  [[nodiscard]] QVariantMap conflictRow() const;
+  [[nodiscard]] QStringList names() const;
+  [[nodiscard]] int initial() const { return static_cast<int>(draft_.initial); }
+  [[nodiscard]] int shortcut() const;
+  [[nodiscard]] int scope() const;
   void setInitial(int index);
   void setShortcut(int index);
   void setScope(int index);
-  Q_INVOKABLE QVariantList search(const QString& text) const;
-  Q_INVOKABLE void add(int id);
+  Q_INVOKABLE [[nodiscard]] QVariantList search(const QString& text) const;
+  Q_INVOKABLE void add(int layoutId);
   Q_INVOKABLE void remove(int index);
-  Q_INVOKABLE void move(int from, int to);
+  Q_INVOKABLE void move(int from, int destination);
   void resolve(bool keep);
   void save();
 

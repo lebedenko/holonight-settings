@@ -16,7 +16,8 @@ on replaces personal keybindings. Turn it off and save to restore them.
 Search ignores case and shows substring matches within the selected filter first.
 If none match, you can omit letters and enter words in any order. For example,
 `shft sper` and `sper+shft` both find `Super+Shift+Tab`. You can combine an action
-name with its keys. Keys from separate shortcuts for the same action must match
+name with its keys. A failed word of four to 64 characters can also recover one
+adjacent letter swap, so `shfit spuer` finds the same shortcut. Keys from separate shortcuts for the same action must match
 one combination at a time.
 
 The list shortens **Ctrl + Alt + Shift** to **Meh** and **Super + Ctrl + Alt + Shift**

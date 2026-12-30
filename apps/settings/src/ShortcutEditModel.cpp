@@ -503,7 +503,9 @@ QVariantList ShortcutEditModel::fuzzySearch(QString query, const QVariantList& c
   index.replace("shortcuts", std::move(records));
   query.replace('+', ' ');
   QSet<QString> matched;
-  for (const auto& result : index.search(query.toLower(), {.limit = static_cast<int>(index.size())})) {
+  for (const auto& result : index.search(
+           query.toLower(),
+           {.limit = static_cast<int>(index.size()), .order = HolonightSearch::Order::Input, .adjacentSwaps = true})) {
     matched.insert(result.id);
   }
   QVariantList rows;

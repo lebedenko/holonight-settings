@@ -85,3 +85,11 @@ choices and cancellation, and verifies wrapped literal values, keyboard
 scrolling, spoken alternatives, live colors and command concealment across
 revisions. A failing test helper writes a newer profile during apply to
 verify that conditional rollback preserves the competing edit.
+
+## Shortcut filtering
+
+The literal substring pass keeps its priority. The fallback uses shared
+input-order filtering with adjacent swaps. Each binding is its own record,
+so terms cannot combine keys from different shortcuts. Deduplicate by action
+ID and keep the model's row order. Verify `shft sper`, `shfit spuer` and
+`spuer+shfit` against `Super+Shift`.

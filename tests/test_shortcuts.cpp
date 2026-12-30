@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ShortcutEditModel.h"
 
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QProcessEnvironment>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <gtest/gtest.h>
+#include <iostream>
 namespace C = HoloNight::Config;
 namespace {
 struct ShortcutTest : testing::Test {
@@ -41,7 +44,8 @@ TEST_F(ShortcutTest, FuzzySearchKeepsBindingsSeparate) {
   const auto second = candidate("second", {"Super+R", "Shift+F2"});
   const auto third = candidate("third", {});
   const QVariantList candidates{first, second, third};
-  for (const auto* query : {"shft sper", "sper shft", "shft+sper", "SHFT SPER", "lnchr shft sper"}) {
+  for (const auto* query :
+       {"shft sper", "shfit spuer", "spuer+shfit", "sper shft", "shft+sper", "SHFT SPER", "lnchr shft sper"}) {
     EXPECT_EQ(model.fuzzySearch(query, candidates), QVariantList{first.value("row")});
   }
   const QVariantList all{first.value("row"), second.value("row"), third.value("row")};
@@ -57,6 +61,34 @@ TEST_F(ShortcutTest, FuzzySearchPreservesOrderBeyondDefaultLimit) {
     expected.append(row);
   }
   EXPECT_EQ(model.fuzzySearch("lnchr", candidates), expected);
+}
+TEST_F(ShortcutTest, SearchTimingIncludesRebuildingBindings) {
+  ShortcutEditModel model;
+  for (int count : {30, 100, 200}) {
+    QVariantList candidates;
+    for (int i = 0; i < count; ++i) {
+      const auto id = QString::number(i);
+      const QStringList keys{i == 0 ? QStringLiteral("Super+Shift+Tab") : QStringLiteral("Ctrl+Alt+F") + id};
+      const QVariantMap row{{"action", "shell.workspace." + id},
+                            {"name", "Switch workspace " + id},
+                            {"category", "Shell"},
+                            {"keys", keys}};
+      candidates.append(QVariantMap{{"row", row}, {"displayed", keys}});
+    }
+    for (const auto* query : {"shft sper", "shfit spuer"}) {
+      QVector<qint64> samples;
+      QElapsedTimer timer;
+      for (int sample = 0; sample < 100; ++sample) {
+        timer.start();
+        const auto matches = model.fuzzySearch(query, candidates);
+        samples.append(timer.nsecsElapsed());
+        ASSERT_EQ(matches.size(), 1);
+        ASSERT_EQ(matches.first(), candidates.first().toMap().value("row"));
+      }
+      std::ranges::sort(samples);
+      std::cout << "bindings=" << count << " query=" << query << " p95_us=" << samples[94] / 1000 << '\n';
+    }
+  }
 }
 TEST_F(ShortcutTest, OpenTerminalIsRestorable) {
   ShortcutEditModel model;

@@ -33,12 +33,12 @@ class AudioControllerQml : public QObject {
   [[nodiscard]] QVariantList devices() const;
   [[nodiscard]] QVariantList routes() const { return controller_.routes(); }
   [[nodiscard]] QVariantList cards() const { return controller_.cards(); }
-  Q_INVOKABLE void changeDevice(bool input, uint32_t id, int volume, bool mute);
-  Q_INVOKABLE void changeStream(bool input, uint32_t id, int volume, bool mute);
-  Q_INVOKABLE void move(bool input, uint32_t id, uint32_t target);
+  Q_INVOKABLE void changeDevice(bool input, uint32_t deviceId, int volume, bool mute);
+  Q_INVOKABLE void changeStream(bool input, uint32_t streamId, int volume, bool mute);
+  Q_INVOKABLE void move(bool input, uint32_t streamId, uint32_t target);
   Q_INVOKABLE void useDefaults(const QVariantList& streams);
-  QVariantMap pending() const { return pending_; }
-  int failures() const { return failures_; }
+  [[nodiscard]] QVariantMap pending() const { return pending_; }
+  [[nodiscard]] int failures() const { return failures_; }
   void start() { controller_.start(); }
 #ifdef HOLONIGHT_TESTS
   HoloNight::System::AudioController& fixture() { return controller_; }
@@ -59,6 +59,7 @@ class AudioControllerQml : public QObject {
   void availableChanged();
 
  private:
+  void checkPendingMoves();
   void requestMove(const QVariantMap& stream, const QVariantMap& target);
   void finishMove(const QString& key, bool failed);
   QVariantMap pending_;

@@ -812,6 +812,50 @@ void verifyBarAndWeather(QQuickWindow* window, QObject* stack, QObject* shell, c
   set(weather, "contentY", 100.0);
   require(weather->property("contentY").toReal() == 100.0, "Weather scrolling");
 }
+void verifyLabwcShortcuts(QQuickWindow* window, QObject* shortcutSearch, const char* launcher) {
+  shortcutLabel(window, launcher, "Not assigned", "Not assigned");
+  set(shortcutSearch, "text", "Alt+Tab");
+  shortcutLabel(window, "shortcutLabel-window.next", "Alt+Tab", "Alt plus Tab");
+  set(shortcutSearch, "text", "focus left");
+  auto* issue = named(window, "shortcutIssue-window.focus.left");
+  require(issue->property("visible").toBool() && issue->property("rawText") == "Unavailable in this session",
+          "Missing unavailable action explanation");
+}
+
+void verifyShortcutFilters(QObject* filter, const QQuickItem* shortcuts) {
+  for (int index : {1, 2, 3, 4, 5, 0}) {
+    set(filter, "currentIndex", index);
+    require(shortcuts->property("count").toInt() == ((index == 2 || index == 3 || index == 0) ? 2 : 0),
+            "Shortcut filter");
+  }
+}
+
+void verifyFilteredShortcutSearch(const QObject* shortcutPage, QObject* filter, const QQuickItem* shortcuts) {
+  const auto matches = [&] {
+    return shortcutPage->property("results").value<QJSValue>().property("rows").toVariant().toList();
+  };
+  for (int index : {0, 2, 3, 5}) {
+    set(filter, "currentIndex", index);
+    const auto rows = matches();
+    require(rows.size() == 1 && rows.first().toMap().value("name") == "Lnchr",
+            "Exact match takes priority within filter");
+  }
+  set(filter, "currentIndex", 1);
+  const auto assigned = matches();
+  require(assigned.size() == 1 && assigned.first().toMap().value("action") == "shell.launcher",
+          "Fuzzy match when the assigned filter excludes the exact match");
+  set(filter, "currentIndex", 4);
+  if (qEnvironmentVariable("XDG_CURRENT_DESKTOP") == "unknown") {
+    // The generic Wayland backend reports unsupported bindings as conflicts.
+    const auto rows = matches();
+    require(rows.size() == 1 && rows.first().toMap().value("action") == "shell.launcher" &&
+                rows.first().toMap().value("unavailable").toBool(),
+            "Only the unsupported launcher binding should match");
+  } else {
+    require(shortcuts->property("count").toInt() == 0, "Exclude non-conflicting exact and fuzzy matches");
+  }
+}
+
 void verifyShortcuts(QQuickWindow* window, QObject* stack, const auto& page) {
   const bool labwc = qEnvironmentVariable("XDG_CURRENT_DESKTOP") == "labwc";
   page("shortcuts");
@@ -860,20 +904,11 @@ void verifyShortcuts(QQuickWindow* window, QObject* stack, const auto& page) {
   require(editor != nullptr, "Shortcut editor missing");
   const auto* launcher = "shortcutLabel-shell.launcher";
   if (labwc) {
-    shortcutLabel(window, launcher, "Not assigned", "Not assigned");
-    set(shortcutSearch, "text", "Alt+Tab");
-    shortcutLabel(window, "shortcutLabel-window.next", "Alt+Tab", "Alt plus Tab");
-    set(shortcutSearch, "text", "focus left");
-    auto* issue = named(window, "shortcutIssue-window.focus.left");
-    require(issue->property("visible").toBool() && issue->property("rawText") == "Unavailable in this session",
-            "Missing unavailable action explanation");
+    verifyLabwcShortcuts(window, shortcutSearch, launcher);
   }
   set(shortcutSearch, "text", "launcher");
   editor->remove("shell.launcher", "");
-  for (int index : {1, 2, 3, 4, 5, 0}) {
-    set(filter, "currentIndex", index);
-    require(count() == ((index == 2 || index == 3 || index == 0) ? 2 : 0), "Shortcut filter");
-  }
+  verifyShortcutFilters(filter, shortcuts);
   shortcutLabel(window, launcher, "Not assigned", "Not assigned");
   set(shortcutSearch, "text", "LNCHR");
   require(count() == 2, "Fuzzy unassigned action");
@@ -1141,21 +1176,7 @@ void verifyShortcuts(QQuickWindow* window, QObject* stack, const auto& page) {
   set(filter, "currentIndex", 5);
   require(count() == 4, "Custom filter should include application and command");
   set(shortcutSearch, "text", "lnchr");
-  const auto matches = [&] {
-    return shortcutPage->property("results").value<QJSValue>().property("rows").toVariant().toList();
-  };
-  for (int index : {0, 2, 3, 5}) {
-    set(filter, "currentIndex", index);
-    const auto rows = matches();
-    require(rows.size() == 1 && rows.first().toMap().value("name") == "Lnchr",
-            "Exact match takes priority within filter");
-  }
-  set(filter, "currentIndex", 1);
-  const auto assigned = matches();
-  require(assigned.size() == 1 && assigned.first().toMap().value("action") == "shell.launcher",
-          "Fuzzy match when the assigned filter excludes the exact match");
-  set(filter, "currentIndex", 4);
-  require(count() == 0, "Exclude non-conflicting exact and fuzzy matches");
+  verifyFilteredShortcutSearch(shortcutPage, filter, shortcuts);
   set(filter, "currentIndex", 5);
   set(shortcutSearch, "text", "");
   invoke(named(window, "resetShortcutProfile"), "click");

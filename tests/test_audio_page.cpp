@@ -16,9 +16,13 @@ using namespace HoloNight::System;
 
 namespace {
 QQuickItem* findVisualItem(QQuickItem* root, const QString& name) {
-  if (root->objectName() == name) return root;
+  if (root->objectName() == name) {
+    return root;
+  }
   for (auto* child : root->childItems()) {
-    if (auto* item = findVisualItem(child, name)) return item;
+    if (auto* item = findVisualItem(child, name)) {
+      return item;
+    }
   }
   return nullptr;
 }
@@ -33,10 +37,11 @@ TEST(AudioPage, ResponsiveDevicesAndUnavailableJack) {
   ASSERT_TRUE(config.isValid());
   const auto old = qgetenv("HOLONIGHT_APPEARANCE_FILE");
   const auto restore = qScopeGuard([&] {
-    if (old.isNull())
+    if (old.isNull()) {
       qunsetenv("HOLONIGHT_APPEARANCE_FILE");
-    else
+    } else {
       qputenv("HOLONIGHT_APPEARANCE_FILE", old);
+    }
   });
   const auto path = config.filePath("appearance.toml");
   qputenv("HOLONIGHT_APPEARANCE_FILE", path.toUtf8());
@@ -127,10 +132,17 @@ Window {
   auto* page = window->findChild<QObject*>("audio");
   ASSERT_NE(page, nullptr);
   QVariant issue;
-  QVariantMap card{{"id", 44},
-                   {"active", "output"},
-                   {"profiles", QVariantList{QVariantMap{{"name", "output"}, {"outputs", 1}, {"inputs", 0}},
-                                             QVariantMap{{"name", "duplex"}, {"outputs", 1}, {"inputs", 1}}}}};
+  QVariantMap card{
+      {"id", 44},
+      {"active", "output"},
+      {
+          "profiles",
+          QVariantList{
+              QVariantMap{{"name", "output"}, {"outputs", 1}, {"inputs", 0}},
+              QVariantMap{{"name", "duplex"}, {"outputs", 1}, {"inputs", 1}},
+          },
+      },
+  };
   ASSERT_TRUE(QMetaObject::invokeMethod(page, "issue", Q_RETURN_ARG(QVariant, issue), Q_ARG(QVariant, card)));
   EXPECT_EQ(issue.toString(), "Playback-only profile");
   card["active"] = "duplex";
@@ -143,11 +155,10 @@ Window {
 TEST(AudioPage, ExportExcludesPrivateFieldsAndUsesLocalAliases) {
   AudioSession session;
   QVariantMap card{{"id", 77}, {"name", "private-path"}, {"serial", "private-serial"}, {"model", "Headset"}};
-  QVariantMap route{{"applicationKey", "private-app"},
-                    {"name", "private-title"},
-                    {"processBinary", "private-binary"},
-                    {"endpoint", QVariantMap{{"cardId", 77}}},
-                    {"recording", true}};
+  QVariantMap route{
+      {"applicationKey", "private-app"},         {"name", "private-title"}, {"processBinary", "private-binary"},
+      {"endpoint", QVariantMap{{"cardId", 77}}}, {"recording", true},
+  };
   const auto json = session.preview({card}, {}, {route});
   EXPECT_FALSE(json.contains("private"));
   EXPECT_TRUE(json.contains("app-1"));
@@ -156,29 +167,36 @@ TEST(AudioPage, ExportExcludesPrivateFieldsAndUsesLocalAliases) {
 }
 
 TEST(AudioPage, LogitechConflictRequiresActiveVerifiedPathAndEveryChannel) {
-  AudioSession session;
   QVariantMap profile{{"name", "duplex"}, {"inputs", 1}, {"outputs", 1}};
   QVariantMap card{{"id", 4}, {"active", "duplex"}, {"profiles", QVariantList{profile}}};
   QVariantMap sink{{"cardId", 4}, {"portName", "analog-output"}, {"selectable", true}, {"volume", 100}};
   QVariantMap control{
-      {"name", "PCM Playback Switch"}, {"index", 0}, {"switch", true}, {"channels", QVariantList{true, true}}};
+      {"name", "PCM Playback Switch"},
+      {"index", 0},
+      {"switch", true},
+      {"channels", QVariantList{true, true}},
+  };
   QVariantMap evidence{
-      {"cardId", 4}, {"logitech", true}, {"controls", QVariantList{control}}, {"warning", "sticky mixer values"}};
-  EXPECT_TRUE(session.conflict(card, sink, evidence).isEmpty());
+      {"cardId", 4},
+      {"logitech", true},
+      {"controls", QVariantList{control}},
+      {"warning", "sticky mixer values"},
+  };
+  EXPECT_TRUE(AudioSession::conflict(card, sink, evidence).isEmpty());
   control["channels"] = QVariantList{true, false};
   evidence["controls"] = QVariantList{control};
-  EXPECT_EQ(session.conflict(card, sink, evidence), control);
+  EXPECT_EQ(AudioSession::conflict(card, sink, evidence), control);
   sink["muted"] = true;
-  EXPECT_TRUE(session.conflict(card, sink, evidence).isEmpty());
+  EXPECT_TRUE(AudioSession::conflict(card, sink, evidence).isEmpty());
   sink["muted"] = false;
   sink["portName"] = "iec958-stereo-output";
-  EXPECT_TRUE(session.conflict(card, sink, evidence).isEmpty());
+  EXPECT_TRUE(AudioSession::conflict(card, sink, evidence).isEmpty());
   sink["portName"] = "analog-output";
   evidence["logitech"] = false;
-  EXPECT_TRUE(session.conflict(card, sink, evidence).isEmpty());
+  EXPECT_TRUE(AudioSession::conflict(card, sink, evidence).isEmpty());
   evidence["logitech"] = true;
   evidence["controls"] = QVariantList{control, control};
-  EXPECT_TRUE(session.conflict(card, sink, evidence).isEmpty());
+  EXPECT_TRUE(AudioSession::conflict(card, sink, evidence).isEmpty());
 }
 
 TEST(AudioPage, TestCancellationClearsCurrentResult) {

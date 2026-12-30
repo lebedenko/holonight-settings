@@ -35,9 +35,13 @@ struct ShortcutTest : testing::Test {
   }
 };
 TEST_F(ShortcutTest, FuzzySearchKeepsBindingsSeparate) {
-  ShortcutEditModel model;
-  const auto candidate = [](const QString& id, const QStringList& keys) {
-    const QVariantMap row{{"action", id}, {"name", "Toggle launcher"}, {"category", "Shell"}, {"keys", keys}};
+  const auto candidate = [](const QString& actionId, const QStringList& keys) {
+    const QVariantMap row{
+        {"action", actionId},
+        {"name", "Toggle launcher"},
+        {"category", "Shell"},
+        {"keys", keys},
+    };
     return QVariantMap{{"row", row}, {"displayed", keys}};
   };
   const auto first = candidate("first", {"Super+Shift+Tab", "Super+Shift+F2"});
@@ -46,13 +50,12 @@ TEST_F(ShortcutTest, FuzzySearchKeepsBindingsSeparate) {
   const QVariantList candidates{first, second, third};
   for (const auto* query :
        {"shft sper", "shfit spuer", "spuer+shfit", "sper shft", "shft+sper", "SHFT SPER", "lnchr shft sper"}) {
-    EXPECT_EQ(model.fuzzySearch(query, candidates), QVariantList{first.value("row")});
+    EXPECT_EQ(ShortcutEditModel::fuzzySearch(query, candidates), QVariantList{first.value("row")});
   }
   const QVariantList all{first.value("row"), second.value("row"), third.value("row")};
-  EXPECT_EQ(model.fuzzySearch("shll lnchr", candidates), all);
+  EXPECT_EQ(ShortcutEditModel::fuzzySearch("shll lnchr", candidates), all);
 }
 TEST_F(ShortcutTest, FuzzySearchPreservesOrderBeyondDefaultLimit) {
-  ShortcutEditModel model;
   QVariantList candidates;
   QVariantList expected;
   for (int i = 0; i < 100; ++i) {
@@ -60,19 +63,20 @@ TEST_F(ShortcutTest, FuzzySearchPreservesOrderBeyondDefaultLimit) {
     candidates.append(QVariantMap{{"row", row}});
     expected.append(row);
   }
-  EXPECT_EQ(model.fuzzySearch("lnchr", candidates), expected);
+  EXPECT_EQ(ShortcutEditModel::fuzzySearch("lnchr", candidates), expected);
 }
 TEST_F(ShortcutTest, SearchTimingIncludesRebuildingBindings) {
-  ShortcutEditModel model;
   for (int count : {30, 100, 200}) {
     QVariantList candidates;
     for (int i = 0; i < count; ++i) {
-      const auto id = QString::number(i);
-      const QStringList keys{i == 0 ? QStringLiteral("Super+Shift+Tab") : QStringLiteral("Ctrl+Alt+F") + id};
-      const QVariantMap row{{"action", "shell.workspace." + id},
-                            {"name", "Switch workspace " + id},
-                            {"category", "Shell"},
-                            {"keys", keys}};
+      const auto actionId = QString::number(i);
+      const QStringList keys{i == 0 ? QStringLiteral("Super+Shift+Tab") : QStringLiteral("Ctrl+Alt+F") + actionId};
+      const QVariantMap row{
+          {"action", "shell.workspace." + actionId},
+          {"name", "Switch workspace " + actionId},
+          {"category", "Shell"},
+          {"keys", keys},
+      };
       candidates.append(QVariantMap{{"row", row}, {"displayed", keys}});
     }
     for (const auto* query : {"shft sper", "shfit spuer"}) {
@@ -80,7 +84,7 @@ TEST_F(ShortcutTest, SearchTimingIncludesRebuildingBindings) {
       QElapsedTimer timer;
       for (int sample = 0; sample < 100; ++sample) {
         timer.start();
-        const auto matches = model.fuzzySearch(query, candidates);
+        const auto matches = ShortcutEditModel::fuzzySearch(query, candidates);
         samples.append(timer.nsecsElapsed());
         ASSERT_EQ(matches.size(), 1);
         ASSERT_EQ(matches.first(), candidates.first().toMap().value("row"));

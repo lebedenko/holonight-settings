@@ -11,7 +11,7 @@
 int main(int argc, char** argv) {
   QCoreApplication app(argc, argv);
   HolonightSearch::Index index;
-  index.replace("shortcuts", {{"launcher", {{"keys", "Super+Shift+Tab"}}}});
+  index.replace("shortcuts", {{.id = "launcher", .fields = {{.name = "keys", .text = "Super+Shift+Tab"}}}});
   if (index.search("shft sper").size() != 1) {
     return 1;
   }

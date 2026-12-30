@@ -10,6 +10,9 @@
 #include <QTemporaryDir>
 #include <QXmlStreamWriter>
 
+#include <algorithm>
+#include <ranges>
+
 #pragma push_macro("signals")
 #undef signals
 #include <gio/gio.h>
@@ -22,11 +25,20 @@ constexpr auto defaults = "Default Applications";
 constexpr auto added = "Added Associations";
 constexpr auto removed = "Removed Associations";
 
+// GIO returns null-terminated string arrays, including a null pointer for an absent list.
+struct StringListEnd {
+  friend bool operator==(const char* const* value, StringListEnd /*end*/) {
+    return value == nullptr || *value == nullptr;
+  }
+};
+
+auto strings(const char* const* values) { return std::ranges::subrange(values, StringListEnd{}); }
+
 QStringList entries(GKeyFile* file, const char* group, const QString& name) {
   g_auto(GStrv) values = g_key_file_get_string_list(file, group, name.toUtf8().constData(), nullptr, nullptr);
   QStringList result;
-  for (int i = 0; values && values[i]; ++i) {
-    result.append(QString::fromUtf8(values[i]));
+  for (const auto* value : strings(values)) {
+    result.append(QString::fromUtf8(value));
   }
   return result;
 }
@@ -43,7 +55,8 @@ void writeEntries(GKeyFile* file, const char* group, const QString& name, const 
 bool readKeyFile(GKeyFile* file, const QString& path) {
   return !QFile::exists(path) ||
          g_key_file_load_from_file(file, QFile::encodeName(path).constData(),
-                                   GKeyFileFlags(G_KEY_FILE_KEEP_COMMENTS | G_KEY_FILE_KEEP_TRANSLATIONS), nullptr);
+                                   static_cast<GKeyFileFlags>(G_KEY_FILE_KEEP_COMMENTS | G_KEY_FILE_KEEP_TRANSLATIONS),
+                                   nullptr) != 0;
 }
 
 bool writeFile(const QString& path, const QByteArray& bytes) {
@@ -113,6 +126,14 @@ void FileTypesModel::load() {
   app_icons_.clear();
   applications_.clear();
 
+  loadDefinitions();
+  loadInheritedRules();
+  loadAssociations();
+  loadApplications();
+  refresh();
+}
+
+void FileTypesModel::loadDefinitions() {
   QFile package(package_);
   if (package.exists()) {
     QDomDocument xml;
@@ -133,15 +154,18 @@ void FileTypesModel::load() {
   }
   pending_ = saved_;
   for (const auto& type : QMimeDatabase().allMimeTypes()) {
-    inherited_[type.name()] = {type.comment(), type.iconName(), type.globPatterns()};
+    inherited_[type.name()] = {.description = type.comment(), .icon = type.iconName(), .patterns = type.globPatterns()};
   }
+}
+
+void FileTypesModel::loadInheritedRules() {
   // The generated per-type XML omits magic rules and includes our overrides.
   // Read the source packages to recover the rules that remain after a reset.
   for (const auto& name : saved_.keys()) {
     inherited_.remove(name);
   }
   auto directories = QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation);
-  std::reverse(directories.begin(), directories.end());
+  std::ranges::reverse(directories);
   for (const auto& directory : directories) {
     const QDir packages(directory + "/mime/packages");
     for (const auto& path : packages.entryList({"*.xml"}, QDir::Files)) {
@@ -150,95 +174,109 @@ void FileTypesModel::load() {
       if (source.fileName() == package_ || !source.open(QIODevice::ReadOnly) || !xml.setContent(&source)) {
         continue;
       }
-      for (auto type = xml.documentElement().firstChildElement("mime-type"); !type.isNull();
-           type = type.nextSiblingElement("mime-type")) {
-        const auto name = type.attribute("type");
-        if (!type.firstChildElement("magic-deleteall").isNull()) {
-          magic_.remove(name);
-        }
-        for (auto rule = type.firstChildElement("magic"); !rule.isNull(); rule = rule.nextSiblingElement("magic")) {
-          QString text;
-          QTextStream stream(&text);
-          rule.save(stream, 2);
-          magic_[name] << text.trimmed();
-        }
-        if (!saved_.contains(name)) {
-          continue;
-        }
-        auto& definition = inherited_[name];
-        const auto comment = type.firstChildElement("comment");
-        if (!comment.isNull()) {
-          definition.description = comment.text();
-        }
-        const auto icon = type.firstChildElement("icon");
-        if (!icon.isNull()) {
-          definition.icon = icon.attribute("name");
-        }
-        if (!type.firstChildElement("glob-deleteall").isNull()) {
-          definition.patterns.clear();
-        }
-        for (auto glob = type.firstChildElement("glob"); !glob.isNull(); glob = glob.nextSiblingElement("glob")) {
-          definition.patterns << glob.attribute("pattern");
-        }
-      }
+      readPackageRules(xml);
     }
   }
+}
+
+void FileTypesModel::readPackageRules(const QDomDocument& xml) {
+  for (auto type = xml.documentElement().firstChildElement("mime-type"); !type.isNull();
+       type = type.nextSiblingElement("mime-type")) {
+    const auto name = type.attribute("type");
+    if (!type.firstChildElement("magic-deleteall").isNull()) {
+      magic_.remove(name);
+    }
+    for (auto rule = type.firstChildElement("magic"); !rule.isNull(); rule = rule.nextSiblingElement("magic")) {
+      QString text;
+      QTextStream stream(&text);
+      rule.save(stream, 2);
+      magic_[name] << text.trimmed();
+    }
+    if (!saved_.contains(name)) {
+      continue;
+    }
+    auto& definition = inherited_[name];
+    const auto comment = type.firstChildElement("comment");
+    if (!comment.isNull()) {
+      definition.description = comment.text();
+    }
+    const auto icon = type.firstChildElement("icon");
+    if (!icon.isNull()) {
+      definition.icon = icon.attribute("name");
+    }
+    if (!type.firstChildElement("glob-deleteall").isNull()) {
+      definition.patterns.clear();
+    }
+    for (auto glob = type.firstChildElement("glob"); !glob.isNull(); glob = glob.nextSiblingElement("glob")) {
+      definition.patterns << glob.attribute("pattern");
+    }
+  }
+}
+
+void FileTypesModel::loadAssociations() {
   g_autoptr(GKeyFile) file = g_key_file_new();
   if (!readKeyFile(file, associations_)) {
     error_ = tr("Unable to read mimeapps.list.");
   }
   for (const auto* group : {defaults, added, removed}) {
     g_auto(GStrv) keys = g_key_file_get_keys(file, group, nullptr, nullptr);
-    for (int i = 0; keys && keys[i]; ++i) {
-      const auto name = QString::fromUtf8(keys[i]);
-      saved_apps_[name] = {entries(file, defaults, name), entries(file, added, name), entries(file, removed, name)};
+    for (const auto* key : strings(keys)) {
+      const auto name = QString::fromUtf8(key);
+      saved_apps_[name] = {
+          .defaults = entries(file, defaults, name),
+          .added = entries(file, added, name),
+          .removed = entries(file, removed, name),
+      };
     }
   }
   pending_apps_ = saved_apps_;
+}
+
+void FileTypesModel::loadApplications() {
   GList* apps = g_app_info_get_all();
-  for (auto* node = apps; node; node = node->next) {
+  for (auto* node = apps; node != nullptr; node = node->next) {
     auto* app = G_APP_INFO(node->data);
-    const auto id = QString::fromUtf8(g_app_info_get_id(app));
-    if (id.isEmpty()) {
+    const auto appId = QString::fromUtf8(g_app_info_get_id(app));
+    if (appId.isEmpty()) {
       continue;
     }
-    app_names_[id] = QString::fromUtf8(g_app_info_get_display_name(app));
+    app_names_[appId] = QString::fromUtf8(g_app_info_get_display_name(app));
     auto* icon = g_app_info_get_icon(app);
     if (G_IS_THEMED_ICON(icon)) {
-      app_icons_[id] = QString::fromUtf8(g_themed_icon_get_names(G_THEMED_ICON(icon))[0]);
+      app_icons_[appId] = QString::fromUtf8(*g_themed_icon_get_names(G_THEMED_ICON(icon)));
     }
     const auto* supported = g_app_info_get_supported_types(app);
-    for (int i = 0; supported && supported[i]; ++i) {
-      supported_[QString::fromUtf8(supported[i])] << id;
+    for (const auto* type : strings(supported)) {
+      supported_[QString::fromUtf8(type)] << appId;
     }
-    if (g_app_info_should_show(app)) {
-      applications_.append(QVariantMap{{"id", id}, {"name", app_names_[id]}, {"icon", app_icons_.value(id)}});
+    if (g_app_info_should_show(app) != 0) {
+      applications_.append(QVariantMap{{"id", appId}, {"name", app_names_[appId]}, {"icon", app_icons_.value(appId)}});
     }
   }
   g_list_free_full(apps, g_object_unref);
-  std::sort(applications_.begin(), applications_.end(), [](const QVariant& a, const QVariant& b) {
-    return a.toMap().value("name").toString().localeAwareCompare(b.toMap().value("name").toString()) < 0;
+  std::ranges::sort(applications_, [](const QVariant& left, const QVariant& right) {
+    return left.toMap().value("name").toString().localeAwareCompare(right.toMap().value("name").toString()) < 0;
   });
   for (const auto& name : inherited_.keys() + saved_.keys()) {
-    g_autoptr(GAppInfo) app = g_app_info_get_default_for_type(name.toUtf8().constData(), false);
-    if (app) {
+    g_autoptr(GAppInfo) app = g_app_info_get_default_for_type(name.toUtf8().constData(), FALSE);
+    if (app != nullptr) {
       defaults_[name] = QString::fromUtf8(g_app_info_get_id(app));
     }
   }
-  refresh();
 }
 
 QString FileTypesModel::defaultApp(const QString& name) const {
   const auto choices = pending_apps_.value(name);
-  const auto id = choices.defaults.value(0);
-  if (!id.isEmpty() && (choices != saved_apps_.value(name) || !defaults_.contains(name))) {
-    return app_names_.value(id, tr("%1 (unavailable)").arg(id));
+  const auto appId = choices.defaults.value(0);
+  if (!appId.isEmpty() && (choices != saved_apps_.value(name) || !defaults_.contains(name))) {
+    return app_names_.value(appId, tr("%1 (unavailable)").arg(appId));
   }
   if (choices != saved_apps_.value(name) &&
       (saved_apps_.value(name).defaults != choices.defaults || choices.removed.contains(defaults_.value(name)))) {
     return tr("System default after saving");
   }
-  return app_names_.value(defaults_.value(name), id.isEmpty() ? tr("No default app") : tr("%1 (unavailable)").arg(id));
+  return app_names_.value(defaults_.value(name),
+                          appId.isEmpty() ? tr("No default app") : tr("%1 (unavailable)").arg(appId));
 }
 
 void FileTypesModel::refresh() {
@@ -246,19 +284,22 @@ void FileTypesModel::refresh() {
   auto definitions = inherited_;
   definitions.insert(pending_);
   for (auto it = definitions.cbegin(); it != definitions.cend(); ++it) {
-    const auto name = it.key();
+    const auto& name = it.key();
     const auto app = defaultApp(name);
     const auto patterns = it->patterns.join(" ");
     const auto choices = pending_apps_.value(name);
     const auto default_id = choices == saved_apps_.value(name) ? defaults_.value(name) : choices.defaults.value(0);
-    types_.append(QVariantMap{{"name", name},
-                              {"description", it->description},
-                              {"patterns", patterns},
-                              {"icon", it->icon},
-                              {"app", app},
-                              {"appIcon", app_icons_.value(default_id)},
-                              {"custom", pending_.contains(name) || pending_apps_.contains(name) ||
-                                             saved_.contains(name) || saved_apps_.contains(name)}});
+    const bool custom =
+        pending_.contains(name) || pending_apps_.contains(name) || saved_.contains(name) || saved_apps_.contains(name);
+    types_.append(QVariantMap{
+        {"name", name},
+        {"description", it->description},
+        {"patterns", patterns},
+        {"icon", it->icon},
+        {"app", app},
+        {"appIcon", app_icons_.value(default_id)},
+        {"custom", custom},
+    });
   }
   Q_EMIT changed();
 }
@@ -273,14 +314,18 @@ QVariantMap FileTypesModel::details(const QString& name) const {
   }
   ids.removeDuplicates();
   QVariantList apps;
-  for (const auto& id : ids) {
-    if (!choices.removed.contains(id)) {
-      auto label = app_names_.value(id, tr("%1 (unavailable)").arg(id));
+  for (const auto& appId : ids) {
+    if (!choices.removed.contains(appId)) {
+      auto label = app_names_.value(appId, tr("%1 (unavailable)").arg(appId));
       if (std::ranges::count_if(ids, [&](const QString& other) { return app_names_.value(other) == label; }) > 1) {
-        label += " (" + id + ")";
+        label += " (" + appId + ")";
       }
       apps.append(QVariantMap{
-          {"id", id}, {"available", app_names_.contains(id)}, {"icon", app_icons_.value(id)}, {"name", label}});
+          {"id", appId},
+          {"available", app_names_.contains(appId)},
+          {"icon", app_icons_.value(appId)},
+          {"name", label},
+      });
     }
   }
   QStringList conflicts;
@@ -301,16 +346,18 @@ QVariantMap FileTypesModel::details(const QString& name) const {
       }
     }
   }
-  return {{"description", definition.description},
-          {"icon", definition.icon},
-          {"patterns", definition.patterns.join(" ")},
-          {"magic", magic_.value(name).join("\n")},
-          {"custom", pending_.contains(name)},
-          {"apps", apps},
-          {"appOverride", pending_apps_.contains(name)},
-          {"app", defaultApp(name)},
-          {"defaultId", current},
-          {"conflicts", conflicts.join(", ")}};
+  return {
+      {"description", definition.description},
+      {"icon", definition.icon},
+      {"patterns", definition.patterns.join(" ")},
+      {"magic", magic_.value(name).join("\n")},
+      {"custom", pending_.contains(name)},
+      {"apps", apps},
+      {"appOverride", pending_apps_.contains(name)},
+      {"app", defaultApp(name)},
+      {"defaultId", current},
+      {"conflicts", conflicts.join(", ")},
+  };
 }
 
 QString FileTypesModel::edit(const QString& name, const QString& description, const QString& icon,
@@ -332,7 +379,7 @@ QString FileTypesModel::edit(const QString& name, const QString& description, co
   if (creating && globs.isEmpty()) {
     return tr("Enter a filename pattern such as *.example.");
   }
-  const Definition definition{description.trimmed(), icon.trimmed(), globs};
+  const Definition definition{.description = description.trimmed(), .icon = icon.trimmed(), .patterns = globs};
   if (!pending_.contains(name) && definition == inherited_.value(name)) {
     return {};
   }
@@ -351,30 +398,52 @@ void FileTypesModel::resetApps(const QString& name) {
   refresh();
 }
 
-void FileTypesModel::associate(const QString& name, const QString& id, bool enabled) {
-  if (id.isEmpty() || !id.endsWith(".desktop") || id.contains(';')) {
+void FileTypesModel::associate(const QString& name, const QString& appId, bool enabled) {
+  if (appId.isEmpty() || !appId.endsWith(".desktop") || appId.contains(';')) {
     return;
   }
   auto& choices = pending_apps_[name];
-  choices.added.removeAll(id);
-  choices.removed.removeAll(id);
+  choices.added.removeAll(appId);
+  choices.removed.removeAll(appId);
   if (enabled) {
-    choices.added.prepend(id);
+    choices.added.prepend(appId);
   } else {
-    choices.defaults.removeAll(id);
-    choices.removed.prepend(id);
+    choices.defaults.removeAll(appId);
+    choices.removed.prepend(appId);
   }
   refresh();
 }
 
-void FileTypesModel::setDefault(const QString& name, const QString& id) {
-  if (!app_names_.contains(id)) {
+void FileTypesModel::setDefault(const QString& name, const QString& appId) {
+  if (!app_names_.contains(appId)) {
     return;
   }
   auto& choices = pending_apps_[name];
-  choices.defaults.removeAll(id);
-  choices.defaults.prepend(id);
-  associate(name, id, true);
+  choices.defaults.removeAll(appId);
+  choices.defaults.prepend(appId);
+  associate(name, appId, true);
+}
+
+QString FileTypesModel::preparePreview(const QString& folder) const {
+  const QDir packages(QFileInfo(package_).absolutePath());
+  const auto target = folder + "/packages/";
+  if (!QDir().mkpath(target)) {
+    return tr("Unable to prepare a preview.");
+  }
+  for (const auto& path : packages.entryList({"*.xml"}, QDir::Files)) {
+    if (packages.filePath(path) != package_ && !QFile::copy(packages.filePath(path), target + path)) {
+      return tr("Unable to copy a MIME package for preview.");
+    }
+  }
+  if (!writeFile(target + QFileInfo(package_).fileName(), serialize(pending_))) {
+    return tr("Unable to prepare a preview.");
+  }
+  QProcess rebuild;
+  rebuild.start("update-mime-database", {folder});
+  if (!rebuild.waitForFinished(5000) || rebuild.exitStatus() != QProcess::NormalExit || rebuild.exitCode() != 0) {
+    return tr("Unable to build the preview database.");
+  }
+  return {};
 }
 
 QString FileTypesModel::preview(const QUrl& path) const {
@@ -391,23 +460,9 @@ QString FileTypesModel::preview(const QUrl& path) const {
       return tr("Unable to prepare a preview.");
     }
     const auto folder = temporary.filePath("mime");
-    const QDir packages(QFileInfo(package_).absolutePath());
-    const auto target = folder + "/packages/";
-    if (!QDir().mkpath(target)) {
-      return tr("Unable to prepare a preview.");
-    }
-    for (const auto& path : packages.entryList({"*.xml"}, QDir::Files)) {
-      if (packages.filePath(path) != package_ && !QFile::copy(packages.filePath(path), target + path)) {
-        return tr("Unable to copy a MIME package for preview.");
-      }
-    }
-    if (!writeFile(target + QFileInfo(package_).fileName(), serialize(pending_))) {
-      return tr("Unable to prepare a preview.");
-    }
-    QProcess rebuild;
-    rebuild.start("update-mime-database", {folder});
-    if (!rebuild.waitForFinished(5000) || rebuild.exitStatus() != QProcess::NormalExit || rebuild.exitCode() != 0) {
-      return tr("Unable to build the preview database.");
+    const auto failure = preparePreview(folder);
+    if (!failure.isEmpty()) {
+      return failure;
     }
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert("XDG_DATA_HOME", temporary.path());

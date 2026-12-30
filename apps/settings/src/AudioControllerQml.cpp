@@ -6,23 +6,13 @@ AudioControllerQml::AudioControllerQml(QObject* parent) : QObject(parent) {
   using HoloNight::System::AudioController;
   connect(&controller_, &AudioController::cardsChanged, this, &AudioControllerQml::cardsChanged);
   connect(&controller_, &AudioController::routesChanged, this, &AudioControllerQml::routesChanged);
-  connect(&controller_, &AudioController::moveFailed, this, [this](auto type, auto id, auto target) {
-    const auto key = QString::number(id) + (type == HoloNight::System::AudioStreamType::SourceOutput ? "i" : "o");
-    if (pending_.contains(key) && pending_[key].toUInt() == target) finishMove(key, true);
-  });
-  connect(this, &AudioControllerQml::routesChanged, this, [this] {
-    for (const auto& key : pending_.keys()) {
-      bool found = false;
-      for (const auto& item : routes()) {
-        const auto route = item.toMap();
-        if (route["streamId"].toString() + (route["recording"].toBool() ? "i" : "o") != key) continue;
-        found = true;
-        if (route["currentDevice"] == pending_[key]) finishMove(key, false);
-        break;
-      }
-      if (!found) finishMove(key, true);
+  connect(&controller_, &AudioController::moveFailed, this, [this](auto type, auto streamId, auto target) {
+    const auto key = QString::number(streamId) + (type == HoloNight::System::AudioStreamType::SourceOutput ? "i" : "o");
+    if (pending_.contains(key) && pending_[key].toUInt() == target) {
+      finishMove(key, true);
     }
   });
+  connect(this, &AudioControllerQml::routesChanged, this, &AudioControllerQml::checkPendingMoves);
   for (auto* model : {controller_.outputs(), controller_.inputs()}) {
     connect(model, &QAbstractItemModel::dataChanged, this, &AudioControllerQml::devicesChanged);
     connect(model, &QAbstractItemModel::rowsInserted, this, &AudioControllerQml::devicesChanged);
@@ -35,6 +25,26 @@ AudioControllerQml::AudioControllerQml(QObject* parent) : QObject(parent) {
           &AudioControllerQml::availableChanged);
 }
 
+void AudioControllerQml::checkPendingMoves() {
+  for (const auto& key : pending_.keys()) {
+    bool found = false;
+    for (const auto& item : routes()) {
+      const auto route = item.toMap();
+      if (route["streamId"].toString() + (route["recording"].toBool() ? "i" : "o") != key) {
+        continue;
+      }
+      found = true;
+      if (route["currentDevice"] == pending_[key]) {
+        finishMove(key, false);
+      }
+      break;
+    }
+    if (!found) {
+      finishMove(key, true);
+    }
+  }
+}
+
 QVariantList AudioControllerQml::devices() const {
   auto rows = controller_.outputs()->rows();
   for (const auto& value : controller_.inputs()->rows()) {
@@ -45,39 +55,49 @@ QVariantList AudioControllerQml::devices() const {
   return rows;
 }
 
-void AudioControllerQml::changeDevice(bool input, uint32_t id, int volume, bool mute) {
+void AudioControllerQml::changeDevice(bool input, uint32_t deviceId, int volume, bool mute) {
   if (volume < 0) {
-    if (input)
-      controller_.setInputDeviceMuted(id, mute);
-    else
-      controller_.setDeviceMuted(id, mute);
-  } else if (input)
-    controller_.setInputDeviceVolume(id, volume);
-  else
-    controller_.setDeviceVolume(id, volume);
+    if (input) {
+      controller_.setInputDeviceMuted(deviceId, mute);
+    } else {
+      controller_.setDeviceMuted(deviceId, mute);
+    }
+  } else if (input) {
+    controller_.setInputDeviceVolume(deviceId, volume);
+  } else {
+    controller_.setDeviceVolume(deviceId, volume);
+  }
 }
 
-void AudioControllerQml::changeStream(bool input, uint32_t id, int volume, bool mute) {
+void AudioControllerQml::changeStream(bool input, uint32_t streamId, int volume, bool mute) {
   if (volume < 0) {
-    if (input)
-      controller_.setRecordingMuted(id, mute);
-    else
-      controller_.setStreamMuted(id, mute);
-  } else if (input)
-    controller_.setRecordingVolume(id, volume);
-  else
-    controller_.setStreamVolume(id, volume);
+    if (input) {
+      controller_.setRecordingMuted(streamId, mute);
+    } else {
+      controller_.setStreamMuted(streamId, mute);
+    }
+  } else if (input) {
+    controller_.setRecordingVolume(streamId, volume);
+  } else {
+    controller_.setStreamVolume(streamId, volume);
+  }
 }
 
-void AudioControllerQml::move(bool input, uint32_t id, uint32_t target) {
-  if (pending_.isEmpty()) failures_ = 0;
+void AudioControllerQml::move(bool input, uint32_t streamId, uint32_t target) {
+  if (pending_.isEmpty()) {
+    failures_ = 0;
+  }
   for (const auto& item : routes()) {
     const auto route = item.toMap();
-    if (route["recording"].toBool() != input || route["streamId"].toUInt() != id) continue;
+    if (route["recording"].toBool() != input || route["streamId"].toUInt() != streamId) {
+      continue;
+    }
     for (const auto& device : devices()) {
       const auto endpoint = device.toMap();
-      if (endpoint["input"].toBool() == input && endpoint["deviceId"].toUInt() == target)
-        return requestMove(route, endpoint);
+      if (endpoint["input"].toBool() == input && endpoint["deviceId"].toUInt() == target) {
+        requestMove(route, endpoint);
+        return;
+      }
     }
   }
   ++failures_;
@@ -85,7 +105,9 @@ void AudioControllerQml::move(bool input, uint32_t id, uint32_t target) {
 }
 
 void AudioControllerQml::useDefaults(const QVariantList& streams) {
-  if (pending_.isEmpty()) failures_ = 0;
+  if (pending_.isEmpty()) {
+    failures_ = 0;
+  }
   for (const auto& item : streams) {
     const auto route = item.toMap();
     const bool input = route["recording"].toBool();
@@ -105,27 +127,36 @@ void AudioControllerQml::requestMove(const QVariantMap& stream, const QVariantMa
     emit pendingChanged();
     return;
   }
-  if (stream["currentDevice"] == target["deviceId"]) return;
+  if (stream["currentDevice"] == target["deviceId"]) {
+    return;
+  }
   const bool input = stream["recording"].toBool();
   const auto key = stream["streamId"].toString() + (input ? "i" : "o");
-  if (pending_.contains(key)) return;
+  if (pending_.contains(key)) {
+    return;
+  }
   const auto token = ++sequence_;
   requests_[key] = token;
   pending_[key] = target["deviceId"];
   emit pendingChanged();
   QTimer::singleShot(3500, this, [this, key, token] {
-    if (requests_.value(key) == token) finishMove(key, true);
+    if (requests_.value(key) == token) {
+      finishMove(key, true);
+    }
   });
-  const auto id = stream["streamId"].toUInt();
-  if (input)
-    controller_.moveStreamToInput(id, target["deviceId"].toUInt());
-  else
-    controller_.moveStreamToOutput(id, target["deviceId"].toUInt());
+  const auto streamId = stream["streamId"].toUInt();
+  if (input) {
+    controller_.moveStreamToInput(streamId, target["deviceId"].toUInt());
+  } else {
+    controller_.moveStreamToOutput(streamId, target["deviceId"].toUInt());
+  }
 }
 
 void AudioControllerQml::finishMove(const QString& key, bool failed) {
   requests_.remove(key);
   pending_.remove(key);
-  if (failed) ++failures_;
+  if (failed) {
+    ++failures_;
+  }
   emit pendingChanged();
 }

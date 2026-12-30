@@ -129,7 +129,7 @@ Item {
         required property var item
         required property bool isStream
         readonly property bool input: !!(isStream ? item.recording : item.input)
-        readonly property string title: isStream ? item.applicationName : item.displayName
+        readonly property string title: (isStream ? item.applicationName : item.displayName) ?? ""
         function update(value, mute) {
             if (isStream)
                 root.audioController.changeStream(input, item.streamId, value, mute)

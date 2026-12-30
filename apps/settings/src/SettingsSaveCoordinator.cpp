@@ -158,6 +158,19 @@ void SettingsSaveCoordinator::save() {
       outcomes_ << QStringLiteral("Appearance: ") + appearance_files_->error();
     }
   }
+  savePreferences();
+  if (file_types_.isDirty()) {
+    outcomes_ << file_types_.save();
+  }
+  saveTrash();
+  if (appearance_staged_) {
+    adapter_->apply(appearance_files_->path());
+    return;
+  }
+  finishSave();
+}
+
+void SettingsSaveCoordinator::savePreferences() {
   if (shell_->isDirty() || calendar()->dirty()) {
     const auto result = shell_files_->save();
     if (result == ShellConfigFileService::SaveResult::Success) {
@@ -171,15 +184,6 @@ void SettingsSaveCoordinator::save() {
       outcomes_ << QStringLiteral("Preferences: ") + shell_files_->error();
     }
   }
-  if (file_types_.isDirty()) {
-    outcomes_ << file_types_.save();
-  }
-  saveTrash();
-  if (appearance_staged_) {
-    adapter_->apply(appearance_files_->path());
-    return;
-  }
-  finishSave();
 }
 
 void SettingsSaveCoordinator::saveTrash() {

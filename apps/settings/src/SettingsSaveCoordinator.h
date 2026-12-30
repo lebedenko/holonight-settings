@@ -78,6 +78,7 @@ class SettingsSaveCoordinator : public QObject {
   void saveKeyboard();
   void completeSave();
   QStringList outcomes_;
+  void savePreferences();
   void saveTrash();
   void finishSave(const QString& appearance_result = {});
   AppearanceEditModel* appearance_;

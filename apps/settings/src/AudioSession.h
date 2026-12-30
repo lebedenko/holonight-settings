@@ -18,21 +18,23 @@ class AudioSession : public QObject {
  public:
   explicit AudioSession(QObject* parent = nullptr);
   ~AudioSession() override;
-  bool running() const { return loop_ != nullptr; }
-  QVariantMap result() const { return result_; }
-  QVariantMap evidence() const { return evidence_; }
-  QVariantList tests() const { return tests_; }
+  Q_DISABLE_COPY_MOVE(AudioSession)
+  [[nodiscard]] bool running() const { return loop_ != nullptr; }
+  [[nodiscard]] QVariantMap result() const { return result_; }
+  [[nodiscard]] QVariantMap evidence() const { return evidence_; }
+  [[nodiscard]] QVariantList tests() const { return tests_; }
   Q_INVOKABLE void start(const QVariantMap& device, int side);
   Q_INVOKABLE void cancel();
   Q_INVOKABLE void confirm(bool heard);
   Q_INVOKABLE void inspect(const QVariantMap& card);
-  Q_INVOKABLE QVariantMap conflict(const QVariantMap& card, const QVariantMap& endpoint,
-                                   const QVariantMap& evidence) const;
+  Q_INVOKABLE [[nodiscard]] static QVariantMap conflict(const QVariantMap& card, const QVariantMap& endpoint,
+                                                        const QVariantMap& evidence);
   Q_INVOKABLE void recover(const QVariantMap& card, const QVariantMap& endpoint, const QString& profile);
   Q_PROPERTY(QString recovery READ recovery NOTIFY recoveryChanged)
-  QString recovery() const { return recovery_; }
-  Q_INVOKABLE QString preview(const QVariantList& cards, const QVariantList& devices, const QVariantList& routes) const;
-  Q_INVOKABLE bool save(const QUrl& file, const QString& preview) const;
+  [[nodiscard]] QString recovery() const { return recovery_; }
+  Q_INVOKABLE [[nodiscard]] QString preview(const QVariantList& cards, const QVariantList& devices,
+                                            const QVariantList& routes) const;
+  Q_INVOKABLE [[nodiscard]] static bool save(const QUrl& file, const QString& preview);
 
  signals:
   void changed();
@@ -41,6 +43,7 @@ class AudioSession : public QObject {
 
  private:
   void tick();
+  void connectStream();
   void finish(const QString& status);
   void readSamples();
   void playTone();

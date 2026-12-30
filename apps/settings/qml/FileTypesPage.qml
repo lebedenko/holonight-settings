@@ -71,11 +71,16 @@ Item {
             anchors.centerIn: parent
             size: artwork.application ? 22 : 28
             rendering: HnIcon.Original
-            names: [artwork.iconName, artwork.application ? "application-x-executable" : "text-x-generic"]
+            readonly property string fallbackName: artwork.application ? "application-x-executable" : "text-x-generic"
+            function resolveName(revision: int): string {
+                const candidates = artwork.iconName ? [artwork.iconName, fallbackName] : [fallbackName]
+                return HnIconProvider.resolve(candidates, size, Screen.devicePixelRatio)
+            }
+            name: resolveName(HnIconProvider.themeRevision)
         }
         HnIcon {
             anchors.centerIn: parent
-            visible: original.hasError
+            visible: !original.name || original.hasError
             size: 20
             normalColor: artwork.foreground
             source: "qrc:/HolonightSettings/settings-navigation/" + (artwork.application ? "launcher" : "integrations") + ".svg"

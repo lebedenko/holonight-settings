@@ -477,7 +477,7 @@ QVariantList ShortcutEditModel::rows() const {
   }
   return rows;
 }
-QVariantList ShortcutEditModel::fuzzySearch(QString query, const QVariantList& candidates) const {
+QVariantList ShortcutEditModel::fuzzySearch(QString query, const QVariantList& candidates) {
   QVector<HolonightSearch::Record> records;
   for (const auto& candidate : candidates) {
     const auto data = candidate.toMap();
@@ -486,15 +486,21 @@ QVariantList ShortcutEditModel::fuzzySearch(QString query, const QVariantList& c
     const auto keys = row.value("keys").toStringList();
     const auto displayed = data.value("displayed").toStringList();
     const HolonightSearch::Record metadata{
-        action,
-        {{"name", row.value("name").toString()}, {"category", row.value("category").toString()}, {"id", action}}};
+        .id = action,
+        .fields =
+            {
+                {.name = "name", .text = row.value("name").toString()},
+                {.name = "category", .text = row.value("category").toString()},
+                {.name = "id", .text = action},
+            },
+    };
     if (keys.isEmpty()) {
       records.append(metadata);
     }
     for (qsizetype i = 0; i < keys.size(); ++i) {
       auto binding = metadata;
-      binding.fields.append({"raw", keys.at(i)});
-      binding.fields.append({"displayed", displayed.value(i)});
+      binding.fields.append({.name = "raw", .text = keys.at(i)});
+      binding.fields.append({.name = "displayed", .text = displayed.value(i)});
       records.append(std::move(binding));
     }
   }

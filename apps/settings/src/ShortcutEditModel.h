@@ -28,7 +28,7 @@ class ShortcutEditModel : public QObject {
   [[nodiscard]] QVariantList rows() const;
   [[nodiscard]] QVariantList applications() const { return applications_; }
   Q_INVOKABLE void load();
-  Q_INVOKABLE QVariantList fuzzySearch(QString query, const QVariantList& candidates) const;
+  Q_INVOKABLE [[nodiscard]] static QVariantList fuzzySearch(QString query, const QVariantList& candidates);
   Q_INVOKABLE void record() { recorder_.start(); }
   Q_INVOKABLE void stop() { recorder_.stop(); }
   Q_INVOKABLE void reset(const QString& actionId);

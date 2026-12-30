@@ -8,6 +8,8 @@
 #include <QVariantList>
 #include <QtQml/qqml.h>
 
+class QDomDocument;
+
 class FileTypesModel : public QObject {
   Q_OBJECT
   QML_ELEMENT
@@ -40,10 +42,10 @@ class FileTypesModel : public QObject {
                            const QString& patterns, bool creating);
   Q_INVOKABLE void resetType(const QString& name);
   Q_INVOKABLE void resetApps(const QString& name);
-  Q_INVOKABLE void associate(const QString& name, const QString& id, bool enabled);
-  Q_INVOKABLE void setDefault(const QString& name, const QString& id);
-  Q_INVOKABLE QVariantMap details(const QString& name) const;
-  Q_INVOKABLE QString preview(const QUrl& path) const;
+  Q_INVOKABLE void associate(const QString& name, const QString& appId, bool enabled);
+  Q_INVOKABLE void setDefault(const QString& name, const QString& appId);
+  Q_INVOKABLE [[nodiscard]] QVariantMap details(const QString& name) const;
+  Q_INVOKABLE [[nodiscard]] QString preview(const QUrl& path) const;
   void load();
   QString save();
 
@@ -52,7 +54,13 @@ class FileTypesModel : public QObject {
 
  private:
   void refresh();
-  QString defaultApp(const QString& name) const;
+  void loadDefinitions();
+  void loadInheritedRules();
+  void readPackageRules(const QDomDocument& xml);
+  void loadAssociations();
+  void loadApplications();
+  [[nodiscard]] QString preparePreview(const QString& folder) const;
+  [[nodiscard]] QString defaultApp(const QString& name) const;
   QString saveDefinitions();
   QString saveApps();
   QString package_;

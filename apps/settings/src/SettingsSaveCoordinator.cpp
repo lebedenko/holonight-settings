@@ -18,6 +18,7 @@ SettingsSaveCoordinator::SettingsSaveCoordinator(AppearanceEditModel* appearance
       shell_(shell),
       shell_files_(shell_files),
       adapter_(adapter) {
+  connect(&file_types_, &FileTypesModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
   connect(calendar(), &CalendarEditModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
   connect(calendar(), &CalendarEditModel::changed, this, &SettingsSaveCoordinator::conflictsChanged);
   connect(&keyboard_, &KeyboardLayoutEditModel::changed, this, &SettingsSaveCoordinator::isDirtyChanged);
@@ -105,7 +106,7 @@ void SettingsSaveCoordinator::initializeTrash() {
 
 CalendarEditModel* SettingsSaveCoordinator::calendar() const { return shell_files_->calendar(); }
 bool SettingsSaveCoordinator::isDirty() const {
-  return calendar()->dirty() || shortcuts_.dirty() || keyboard_.dirty() || titlebar_.dirty() ||
+  return file_types_.isDirty() || calendar()->dirty() || shortcuts_.dirty() || keyboard_.dirty() || titlebar_.dirty() ||
          appearance_->isDirty() || shell_->isDirty() || (trash_ != nullptr && trash_->isDirty());
 }
 void SettingsSaveCoordinator::setBusy(bool value) {
@@ -170,6 +171,9 @@ void SettingsSaveCoordinator::save() {
       outcomes_ << QStringLiteral("Preferences: ") + shell_files_->error();
     }
   }
+  if (file_types_.isDirty()) {
+    outcomes_ << file_types_.save();
+  }
   saveTrash();
   if (appearance_staged_) {
     adapter_->apply(appearance_files_->path());
@@ -225,6 +229,9 @@ void SettingsSaveCoordinator::discard() {
   keyboard_.resolve(false);
   shortcuts_.resolve(false);
   QStringList errors;
+  if (file_types_.isDirty()) {
+    file_types_.load();
+  }
   if (!appearance_files_->load()) {
     errors << QStringLiteral("Appearance: ") + appearance_files_->error();
   }

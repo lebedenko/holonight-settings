@@ -35,6 +35,7 @@ set(SETTINGS_QML_FILES
     qml/BluetoothPairing.qml
     qml/AudioPage.qml
     qml/DisplaysPage.qml
+    qml/FileTypesPage.qml
     qml/TrashPage.qml
     qml/ProfilePage.qml
 )
@@ -107,6 +108,8 @@ function(add_settings_application target main_source)
           src/ProfileModel.cpp
           src/PasswordChangeController.h
           src/PasswordChangeController.cpp
+          src/FileTypesModel.h
+          src/FileTypesModel.cpp
           src/TrashSettingsModel.h
           src/KeyboardLayoutEditModel.h
           src/KeyboardLayoutEditModel.cpp
@@ -158,6 +161,7 @@ function(add_settings_application target main_source)
       HoloNightSystem::Compositor PkgConfig::XKBREGISTRY shortcut_recorder
       HoloNightSystem::Bluetooth
       HoloNightSystem::Audio
+      PkgConfig::GIO Qt6::Xml
       PkgConfig::PULSE PkgConfig::ALSA PkgConfig::PIPEWIRE Qt6::Concurrent
       HolonightQt::Appearance
       HolonightQt::Theme

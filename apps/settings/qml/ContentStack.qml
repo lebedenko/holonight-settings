@@ -56,6 +56,8 @@ Item {
             return Qt.resolvedUrl("AudioPage.qml");
         case "profile":
             return Qt.resolvedUrl("ProfilePage.qml");
+        case "fileTypes":
+            return Qt.resolvedUrl("FileTypesPage.qml");
         case "trash":
             return Qt.resolvedUrl("TrashPage.qml");
         default:
@@ -64,7 +66,7 @@ Item {
     }
 
     function pageIndex(pageKey) {
-        const pageKeys = ["appearance", "bar", "sidebar", "launcher", "weather", "notifications", "calendar", "bluetooth", "audio", "workspaces", "keybindings", "shortcuts", "integrations", "trash", "advanced", "about", "displays", "profile"];
+        const pageKeys = ["appearance", "bar", "sidebar", "launcher", "weather", "notifications", "calendar", "bluetooth", "audio", "workspaces", "keybindings", "shortcuts", "integrations", "fileTypes", "trash", "advanced", "about", "displays", "profile"];
         return pageKeys.indexOf(pageKey);
     }
 
@@ -107,6 +109,8 @@ Item {
         if (pageKey === "profile")
             properties.profileModel = root.profileModel;
 
+        if (pageKey === "fileTypes")
+            properties.editModel = root.saveCoordinator.fileTypes;
         if (pageKey === "trash")
             properties.editModel = root.saveCoordinator.trash;
 

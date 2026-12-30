@@ -43,7 +43,7 @@ on request. Profile changes and hardware switch repairs require confirmation.
 
 ## Build
 
-Qt >=6.11 (Core, Gui, Quick, QML, D-Bus), CMake 3.25+, Ninja, libxkbcommon, xkbregistry, libpulse, libasound, libpipewire-0.3, libsecret and toml++ are required.
+Qt >=6.11 (Core, Gui, Quick, QML, D-Bus, XML), GIO (gio-unix-2.0), shared-mime-info, CMake 3.25+, Ninja, libxkbcommon, xkbregistry, libpulse, libasound, libpipewire-0.3, libsecret and toml++ are required.
 Install Python 3 and GTest >=1.14 CONFIG with GMock for verification. Prepare the sibling Config,
 System Services (with Audio), Qt (with Wayland), Search and Shell standalone configuration and calendar client packages explicitly.
 
@@ -154,6 +154,21 @@ Under **Account**, select **Password** for the signed-in local account.
 Follow the prompts from the system password tool. Your system’s password
 policy determines which passwords it accepts. Profile settings are available
 when AccountsService can load your account.
+
+## File Types & Default Apps
+
+The page opens with common formats. Search by extension, MIME name, description or application,
+or switch to All types or My changes. Select a row to choose the default app. Manage apps adds
+or removes applications from the list. Edit type changes the description, icon and filename
+patterns. Separate patterns with spaces, for example `*.note *.notes`. Show detection rules
+displays the content detection rules from installed MIME packages.
+Use Test a file to preview the pending definition and default app. The preview uses `gio` and
+`update-mime-database` in a temporary directory when definitions have changed.
+
+Save writes current-user definitions to `$XDG_DATA_HOME/mime/packages/holonight-settings.xml`
+and app choices to `$XDG_CONFIG_HOME/mimeapps.list`. Reset file type removes the Settings
+override. Reset apps clears the user's associations for that type. Discard Changes reloads both.
+If another program changes either file, discard and reopen the editor before retrying.
 
 ## Trash retention
 

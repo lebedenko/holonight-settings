@@ -1458,6 +1458,29 @@ void verify(QQuickWindow* window) {
   page("bluetooth");
   require(footer->property("visible").toBool(), "Pending changes unavailable on Bluetooth");
   verifyConflictAndLayouts(window, coordinator, holonight, pages, page);
+
+  auto* fileTypes = page("fileTypes");
+  // The acceptance runner isolates XDG_DATA_DIRS from the system MIME database.
+  auto* typeModel = objectProperty(fileTypes, "editModel");
+  QString error;
+  require(QMetaObject::invokeMethod(typeModel, "edit", Q_RETURN_ARG(QString, error),
+                                    Q_ARG(QString, QStringLiteral("application/x-hn-test")),
+                                    Q_ARG(QString, QStringLiteral("Test document")), Q_ARG(QString, QString()),
+                                    Q_ARG(QString, QStringLiteral("*.hntest")), Q_ARG(bool, true)) &&
+              error.isEmpty(),
+          "Stage a test file type");
+  set(named(fileTypes, "fileTypeSearch"), "text", ".hntest");
+  auto* typeList = named(fileTypes, "fileTypeList");
+  require(QTest::qWaitFor([&] { return typeList->property("count").toInt() > 0; }), "File type search");
+  auto* typeDialog = named(fileTypes, "fileTypeSettings");
+  qobject_cast<QQuickItem*>(typeList)->forceActiveFocus(Qt::TabFocusReason);
+  QTest::keyClick(window, Qt::Key_Return);
+  require(QTest::qWaitFor([&] { return typeDialog->property("visible").toBool(); }), "Open file type with Enter");
+  require(fileTypes->property("selected").toString() == "application/x-hn-test", "File type details");
+  QTest::keyClick(window, Qt::Key_Escape);
+  require(QTest::qWaitFor([&] { return !typeDialog->property("visible").toBool(); }), "Close file type with Escape");
+  require(QMetaObject::invokeMethod(typeModel, "resetType", Q_ARG(QString, QStringLiteral("application/x-hn-test"))),
+          "Reset test file type");
   QFile mappings(QStringLiteral("/proc/self/maps"));
   require(mappings.open(QIODevice::ReadOnly), "Cannot inspect plugin mappings");
   QTextStream(stdout) << "MAPS_BEGIN\n" << mappings.readAll() << "MAPS_END\nACCEPTANCE_OK\n";

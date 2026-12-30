@@ -23,6 +23,8 @@ if(BUILD_APP)
     ../apps/settings/src/SettingsSessionContext.cpp
     test_configuration_documents.cpp
     test_keyboard_layout.cpp
+    test_file_types.cpp
+    ../apps/settings/src/FileTypesModel.cpp
     test_trash_settings.cpp
     test_acf005.cpp
     test_acf005_qml_contract.cpp
@@ -70,6 +72,7 @@ if(BUILD_APP)
   endforeach()
   target_include_directories(test_holonight_settings PRIVATE ${CMAKE_SOURCE_DIR}/apps/settings/src)
   target_link_libraries(test_holonight_settings PRIVATE
+    PkgConfig::GIO Qt6::Xml
     HoloNightSystem::Audio Qt6::Concurrent PkgConfig::ALSA PkgConfig::PIPEWIRE PkgConfig::PULSE
     Holonight::Trash HoloNightSystem::Compositor PkgConfig::XKBREGISTRY shortcut_recorder HoloNight::Config HoloNightShellConfig::Config HoloNightCalendar::Client HolonightQt::Appearance HolonightQt::Theme
     HolonightSearch::Search

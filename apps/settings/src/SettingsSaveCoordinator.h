@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CalendarEditModel.h"
+#include "FileTypesModel.h"
 #include "KeyboardLayoutEditModel.h"
 #include "LabwcTitlebarModel.h"
 #include "ShortcutEditModel.h"
@@ -26,6 +27,7 @@ class SettingsSaveCoordinator : public QObject {
   Q_PROPERTY(KeyboardLayoutEditModel* keyboard READ keyboard CONSTANT)
   Q_PROPERTY(ShortcutEditModel* shortcuts READ shortcuts CONSTANT)
   Q_PROPERTY(LabwcTitlebarModel* titlebar READ titlebar CONSTANT)
+  Q_PROPERTY(FileTypesModel* fileTypes READ fileTypes CONSTANT)
   Q_PROPERTY(TrashSettingsModel* trash READ trash CONSTANT)
   Q_PROPERTY(bool isDirty READ isDirty NOTIFY isDirtyChanged)
   Q_PROPERTY(bool isBusy READ isBusy NOTIFY isBusyChanged)
@@ -41,6 +43,7 @@ class SettingsSaveCoordinator : public QObject {
   KeyboardLayoutEditModel* keyboard() { return &keyboard_; }
   ShortcutEditModel* shortcuts() { return &shortcuts_; }
   LabwcTitlebarModel* titlebar() { return &titlebar_; }
+  FileTypesModel* fileTypes() { return &file_types_; }
   void initializeTrash();
   void connectAdapter();
   [[nodiscard]] TrashSettingsModel* trash() const { return trash_; }
@@ -68,6 +71,7 @@ class SettingsSaveCoordinator : public QObject {
   void setBusy(bool value);
   void setResult(QString value);
   void setConflict(QString value);
+  FileTypesModel file_types_;
   KeyboardLayoutEditModel keyboard_;
   ShortcutEditModel shortcuts_;
   LabwcTitlebarModel titlebar_;

@@ -37,6 +37,7 @@ Item {
         {key: "keybindings",   label: qsTr("Keyboard"),   icon: "keybindings"},
         {key: "shortcuts",     label: qsTr("Shortcuts"),  icon: "keybindings"},
         {key: "integrations",  label: qsTr("Integrations"),  icon: "integrations"},
+        {key: "fileTypes", label: qsTr("File Types & Default Apps"), iconSource: "qrc:/HolonightSettings/wallpaper-navigation/folder.svg"},
         {key: "trash",         label: qsTr("Trash"),         icon: "trash"},
         {key: "advanced",      label: qsTr("Advanced"),      icon: "advanced"},
         {key: "about",         label: qsTr("About"),         icon: "about"}

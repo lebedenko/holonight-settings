@@ -91,8 +91,11 @@ Item {
             properties.appearanceModel = root.appearanceModel;
             properties.saveCoordinator = root.saveCoordinator;
             properties.adapter = root.appearanceAdapter;
-        } else if (pageKey === "audio")
-            properties.audioController = root.audioController;
+        } else if (pageKey === "audio") {
+            properties.audioController = root.audioController
+            properties.initialTab = root.requestedAudioTab
+            root.requestedAudioTab = 0
+        }
 
         if (pageKey === "calendar") {
             properties.editModel = root.shellModel;
@@ -116,6 +119,15 @@ Item {
         }
 
         return properties;
+    }
+
+    property int requestedAudioTab: 0
+    function requestAudioTab(tab) {
+        requestedAudioTab = tab
+        if (displayedPage === "audio" && contentStack.currentItem) {
+            (contentStack.currentItem as AudioPage).selectTab(tab)
+            requestedAudioTab = 0
+        }
     }
 
     function showPage(pageKey) {

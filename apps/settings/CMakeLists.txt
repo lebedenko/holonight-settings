@@ -125,6 +125,10 @@ function(add_settings_application target main_source)
           src/BluetoothControllerQml.cpp
           src/AudioControllerQml.h
           src/AudioControllerQml.cpp
+          src/AudioSession.h
+          src/AudioSession.cpp
+          src/AudioInspection.cpp
+          src/AudioRecovery.cpp
   )
 
   file(GLOB SETTINGS_NAVIGATION_ICONS CONFIGURE_DEPENDS
@@ -154,6 +158,7 @@ function(add_settings_application target main_source)
       HoloNightSystem::Compositor PkgConfig::XKBREGISTRY shortcut_recorder
       HoloNightSystem::Bluetooth
       HoloNightSystem::Audio
+      PkgConfig::PULSE PkgConfig::ALSA PkgConfig::PIPEWIRE Qt6::Concurrent
       HolonightQt::Appearance
       HolonightQt::Theme
       HolonightSearch::Search

@@ -106,13 +106,3 @@ TEST(Acf005QmlContractTest, SettingsContentUsesContinuousSurface) {
   ASSERT_FALSE(window.isEmpty());
   EXPECT_FALSE(window.contains(QStringLiteral("id: contentFrame")));
 }
-
-TEST(Acf005QmlContractTest, AudioDevicesStayGroupedAtTheTop) {
-  const QString audio = readProjectFile("apps/settings/qml/AudioPage.qml");
-
-  ASSERT_FALSE(audio.isEmpty());
-  EXPECT_TRUE(audio.contains(QStringLiteral("import QtQuick.Controls as Controls")));
-  EXPECT_FALSE(audio.contains(QStringLiteral("import QtQuick.Controls.Basic")));
-  EXPECT_EQ(audio.count(QStringLiteral("Layout.preferredHeight: Math.min(contentHeight, 180)")), 2);
-  EXPECT_TRUE(audio.contains(QStringLiteral("Item {\n            Layout.fillHeight: true\n        }")));
-}

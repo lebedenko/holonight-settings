@@ -26,6 +26,11 @@ if(BUILD_APP)
     test_trash_settings.cpp
     test_acf005.cpp
     test_acf005_qml_contract.cpp
+    test_audio_page.cpp
+    ../apps/settings/src/AudioControllerQml.cpp
+    ../apps/settings/src/AudioSession.cpp
+    ../apps/settings/src/AudioInspection.cpp
+    ../apps/settings/src/AudioRecovery.cpp
     test_settings_activation.cpp
     test_wallpaper.cpp
     test_portal_folder_chooser.cpp
@@ -65,6 +70,7 @@ if(BUILD_APP)
   endforeach()
   target_include_directories(test_holonight_settings PRIVATE ${CMAKE_SOURCE_DIR}/apps/settings/src)
   target_link_libraries(test_holonight_settings PRIVATE
+    HoloNightSystem::Audio Qt6::Concurrent PkgConfig::ALSA PkgConfig::PIPEWIRE PkgConfig::PULSE
     Holonight::Trash HoloNightSystem::Compositor PkgConfig::XKBREGISTRY shortcut_recorder HoloNight::Config HoloNightShellConfig::Config HoloNightCalendar::Client HolonightQt::Appearance HolonightQt::Theme
     HolonightSearch::Search
     GTest::gtest GTest::gmock Qt6::Gui Qt6::DBus

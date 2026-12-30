@@ -81,10 +81,23 @@ void verifyServiceStartup() try {
 
   QQuickWindow* window = nullptr;
   if (QCoreApplication::arguments().contains("--settings-action")) {
-    activate("audio");
+    activate("audio-applications");
     window = find("HoloNight Settings");
     require(window != nullptr && window->property("currentPage").toString() == QStringLiteral("audio"),
             "Cold Settings action did not open the audio page");
+    const auto tab = [&] {
+      auto* tabs = findItem(window->contentItem(), "audioTabs");
+      return tabs ? tabs->property("currentIndex").toInt() : -1;
+    };
+    require(QTest::qWaitFor([&] { return tab() == 1; }), "Cold audio action did not select Applications");
+    activate("audio");
+    require(QTest::qWaitFor([&] { return tab() == 0; }), "Audio gear did not select Devices");
+    activate("audio-applications");
+    require(QTest::qWaitFor([&] { return tab() == 1; }), "Open audio page did not switch tabs");
+    activate("appearance");
+    activate("audio-applications");
+    require(QTest::qWaitFor([&] { return window->property("currentPage").toString() == "audio" && tab() == 1; }),
+            "Transition lost the requested audio tab");
   } else {
     activate("wallpaper", {QStringLiteral("disconnected-test-output")});
     window = find("HoloNight Wallpaper");

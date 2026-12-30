@@ -134,6 +134,11 @@ HnApplicationWindow {
     title: qsTr("HoloNight Settings")
 
     function requestPage(pageKey: string): void {
+        if (pageKey === "audio-applications" || pageKey === "audio") {
+            root.currentPage = "audio"
+            content.requestAudioTab(pageKey === "audio-applications" ? 1 : 0)
+            return
+        }
         for (const page of navPanel.pages) {
             if (page.key === pageKey) {
                 root.currentPage = pageKey;
@@ -200,6 +205,7 @@ HnApplicationWindow {
                 onClicked: root.currentPage = "appearance"
             }
             ContentStack {
+                id: content
                 onPageRequested: key => root.currentPage = key
                 Layout.fillWidth: true
                 Layout.fillHeight: true

@@ -69,6 +69,17 @@ TEST(SettingsActivationServiceTest, QueuesActivationUntilTheWindowIsReady) {
   EXPECT_NE(window.visibility(), QWindow::Minimized);
 }
 
+TEST(SettingsActivationServiceTest, QueuesAudioApplicationsUntilWindowIsReady) {
+  SettingsActivationService service;
+  QSignalSpy pages(&service, &SettingsActivationService::pageRequested);
+  service.ActivateAction("audio-applications", {}, {});
+  EXPECT_TRUE(pages.isEmpty());
+  QQuickWindow window;
+  service.setWindow(&window);
+  ASSERT_EQ(pages.size(), 1);
+  EXPECT_EQ(pages.first().first().toString(), "audio-applications");
+}
+
 TEST(SettingsActivationServiceTest, RequestsActionPageBeforeRestoringWindowAndPreservesPlatformData) {
   SettingsActivationService service;
   QQuickWindow window;

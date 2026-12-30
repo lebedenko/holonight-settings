@@ -34,9 +34,16 @@ an application and choose which urgency levels to block. Critical notifications
 always pass through. Changes apply immediately. If another daemon owns notifications,
 the page identifies it. Settings reconnects when Shell restarts.
 
+## Audio
+
+Use Devices for default input and output, mute, volume and signal tests. Applications shows the actual
+endpoints for active streams and can move current streams to the defaults. Diagnostics shows profiles,
+port availability and mixer evidence. Preview a JSON report before saving. A microphone test runs only
+on request. Profile changes and hardware switch repairs require confirmation.
+
 ## Build
 
-Qt >=6.11 (Core, Gui, Quick, QML, D-Bus), CMake 3.25+, Ninja, libxkbcommon, xkbregistry, libpulse, libsecret and toml++ are required.
+Qt >=6.11 (Core, Gui, Quick, QML, D-Bus), CMake 3.25+, Ninja, libxkbcommon, xkbregistry, libpulse, libasound, libpipewire-0.3, libsecret and toml++ are required.
 Install Python 3 and GTest >=1.14 CONFIG with GMock for verification. Prepare the sibling Config,
 System Services (with Audio), Qt (with Wayland), Search and Shell standalone configuration and calendar client packages explicitly.
 
